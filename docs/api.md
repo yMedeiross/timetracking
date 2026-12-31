@@ -117,6 +117,19 @@ Cria o primeiro usuário. Só funciona enquanto a tabela `users` está vazia.
 Corpo: `{ "token": "<setup_token do config.php>", "login": "…", "senha": "…" }` (senha com 10+ caracteres)
 - `201`, `403` `proibido` (token errado ou já existe usuário)
 
+## Detalhes que fecham o contrato
+
+- **Confirmação do sync**: a resposta traz tudo com `rev > since` e também a versão guardada de todo registro enviado que perdeu o conflito, mesmo com `rev <= since`. Em qualquer `200`, o cliente tira da fila o que mandou naquele pedido.
+- **`rev`**: contador por usuário; só anda quando algo é gravado.
+- **Config**: mesma regra de conflito. Antes da primeira gravação: `{ "minimo": 120, "meta": 140, "nome": "", "updatedAt": 0 }`.
+- **Tipos estritos** na resposta: `subiu` e `deleted` booleanos, `updatedAt` número. Banco em `utf8mb4`.
+- **Limite de 2000**: conta `entries` + `folgas` do pedido; o `413` vem antes da validação. O cliente envia filas grandes em lotes de até 1000.
+- **Login**: após 5 erros em 15 min, a 6ª tentativa em diante recebe `429`, por IP ou por login. Login certo zera o contador daquele login. Enquanto bloqueado, até a senha certa recebe `429`.
+- **Validação** (`400 invalido`): data inexistente no calendário, hora fora de `00:00`–`23:59`, campo obrigatório ausente, tipo errado, `processo` ou `atividade` só com espaços, `motivo` acima de 200, `nome` acima de 40, `minimo`/`meta` fora de 1–744. `entries`, `folgas` e `config` podem ser omitidos do corpo.
+- **Precedência**: cabeçalho ausente (`403`) antes de sessão (`401`). Rota inexistente: `404` `rota`. Método errado: `405` `metodo`. `logout` sem sessão: `204`.
+- **Setup**: `201` `{ "ok": true }`, sem criar sessão. `login` em `[a-z0-9._-]{3,40}`. Senha curta: `400 invalido`.
+- **Export**: `folgas` por data, `usuarios` por login, `horas` com 2 casas, sem `updatedAt`.
+
 ## Fora da web
 
 - `php public/api/cron.php` — só linha de comando (cron do cPanel). Grava o snapshot diário e envia o e-mail com CSV e JSON.
