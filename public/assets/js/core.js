@@ -229,23 +229,32 @@ function aplicarSync(state, fila, lote, resp) {
 }
 
 /* ================= Dados de exemplo (modo demonstração) ================= */
-// 12 lançamentos fictícios nos 5 últimos dias úteis; o primeiro dia tem um processo repetido de propósito
+// Lançamentos fictícios em todos os dias úteis do mês anterior e do atual, até hoje.
+// Hoje tem um processo repetido de propósito. Mesma data, mesmos exemplos.
 function exemplos(hoje) {
-  const dias = [];
-  for (let d = hoje; dias.length < 5; d = addDays(d, -1)) {
+  const [ano, mes] = hoje.split('-').map(Number), dias = [];
+  for (let d = mes === 1 ? `${ano - 1}-12-01` : `${ano}-${pad(mes - 1)}-01`; d <= hoje; d = addDays(d, 1)) {
     const w = toDate(d).getDay();
-    if (w > 0 && w < 6 && !feriados(+d.slice(0, 4))[d]) dias.push(d);
+    if (d === hoje || (w > 0 && w < 6 && !feriados(+d.slice(0, 4))[d])) dias.push(d);
   }
   const P = ['0000101-11.2026.0.00.0001', '0000202-22.2026.0.00.0002', '0000303-33.2025.0.00.0003', '0000404-44.2026.0.00.0004', '0000505-55.2024.0.00.0005'];
-  const linhas = [
-    [0, '09:00', '10:30', 0, 'Peticionamento'], [0, '10:30', '11:15', 1, 'Análise dos autos'], [0, '14:00', '15:00', 0, 'Revisão do cálculo'],
-    [1, '09:15', '11:00', 2, 'Reunião Cliente'], [1, '13:30', '15:45', 3, 'Avaliação Liminar'], [1, '16:00', '17:30', 1, 'Peticionamento'],
-    [2, '08:45', '12:00', 4, 'Análise dos autos'], [2, '14:00', '16:20', 2, 'Acordo pós sentença'],
-    [3, '09:00', '11:40', 3, 'Revisão Liminar'], [3, '13:00', '17:00', 0, 'Solicitação de provisão'],
-    [4, '10:00', '12:30', 1, 'Avaliar Cumprimento'], [4, '14:15', '17:45', 4, 'Pagamento acordo'],
+  const A = ['Peticionamento', 'Análise dos autos', 'Reunião Cliente', 'Revisão do cálculo', 'Avaliação Liminar', 'Acordo pós sentença', 'Revisão Liminar', 'Solicitação de provisão', 'Avaliar Cumprimento'];
+  // turnos de cada dia, em rodízio (de 6h15 a 7h)
+  const T = [
+    [['08:45', '10:15'], ['10:15', '12:00'], ['13:30', '16:30']],
+    [['09:00', '12:00'], ['13:15', '14:45'], ['14:45', '16:45']],
+    [['08:30', '10:00'], ['10:00', '12:00'], ['13:30', '15:00'], ['15:00', '16:45']],
+    [['09:15', '11:45'], ['13:00', '15:15'], ['15:30', '17:15']],
   ];
-  return linhas.map(([d, inicio, fim, p, atividade], i) => {
-    const e = { id: 'exemplo-' + pad(i + 1), data: dias[d], inicio, fim, processo: P[p], atividade, subiu: d >= 2, updatedAt: 0, deleted: false };
+  const linhas = [];
+  let n = 0;
+  dias.slice(0, -1).forEach((data, i) => T[i % T.length].forEach(([inicio, fim]) => {
+    // a cada quatro lançamentos, um processo já conhecido; os outros são novos
+    linhas.push([data, inicio, fim, n % 4 ? `${String(n).padStart(7, '0')}-66.2026.0.00.${String(n).padStart(4, '0')}` : P[n / 4 % P.length], A[n % A.length], i < dias.length - 3]); n++;
+  }));
+  linhas.push([hoje, '09:00', '10:30', P[0], A[0], false], [hoje, '10:30', '11:15', P[1], A[1], false], [hoje, '14:00', '15:00', P[0], A[3], false]);
+  return linhas.map(([data, inicio, fim, processo, atividade, subiu], i) => {
+    const e = { id: 'exemplo-' + pad(i + 1), data, inicio, fim, processo, atividade, subiu, updatedAt: 0, deleted: false };
     e.horas = horasDe(e);
     return e;
   });

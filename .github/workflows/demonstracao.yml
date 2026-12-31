@@ -1,0 +1,36 @@
+# Publica a demonstração no GitHub Pages: só a interface, sem a API.
+# Sem servidor, o sistema abre com dados fictícios, guardados apenas no navegador do visitante.
+name: Demonstração
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: demonstracao
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    # o GitHub Pages gratuito só funciona em repositório público
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Deixa só a interface
+        run: rm -rf public/api public/.htaccess
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+      - id: pages
+        uses: actions/deploy-pages@v5
