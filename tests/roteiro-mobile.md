@@ -121,7 +121,7 @@ Regra: um processo é repetido quando aparece 2 ou mais vezes **no mesmo dia**. 
 4. Arquivo errado (um `.txt` renomeado, uma planilha sem as colunas): aparece mensagem de erro e os dados atuais não mudam.
 5. Exportar CSV (aba Dashboard): baixa o CSV do mês escolhido; acentos corretos ao abrir no Excel; o número do processo não vira notação científica.
 6. Em **M**, os três comandos de arquivo são alcançáveis pelo menu de ações e o seletor de arquivo do aparelho abre.
-7. Modo demonstração: abra o sistema servido sem PHP (`npm run dev`). `fetch('api/session').then(r=>r.status+' '+r.headers.get('content-type'))` → status diferente de 200/401 ou conteúdo que não é JSON.
+7. Modo demonstração: abra o sistema servido sem PHP (`npm run dev`). `fetch('api/session').then(r=>r.status+' '+r.headers.get('content-type'))` → `404` com conteúdo que não é JSON.
 8. No modo demonstração: não aparece tela de login, aparecem dados de exemplo, o selo de status indica demonstração (ou dados só neste aparelho) e nada tenta sincronizar. Depois de usar, a aba Rede do navegador não mostra nenhum `POST api/sync`.
 9. No modo demonstração, lançar, editar, remover, folgas, arquivos e CSV funcionam, e os dados continuam depois de recarregar. `Object.keys(localStorage)` → mostra a chave de estado do sistema.
 10. Os dados de exemplo não trazem nome de escritório, cliente ou número de processo real.

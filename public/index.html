@@ -189,11 +189,53 @@
       <input class="input" type="password" id="lgSenha" name="password" autocomplete="current-password" enterkeyhint="go" required>
     </div>
     <p class="login-err" id="lgErro" role="alert" hidden></p>
-    <button class="btn btn-primary" type="submit" id="lgBtn">Entrar</button>
+    <button class="btn btn-primary" type="submit" id="lgBtn">Continuar</button>
   </form>
+
+  <!-- segunda etapa: código do aplicativo autenticador (no primeiro acesso, com o cadastro) -->
+  <form class="card login-card" id="codForm" novalidate hidden>
+    <div class="eyebrow">Etapa 2 de 2</div>
+    <h1 class="h3" id="cdTitulo">Código de verificação</h1>
+    <p class="login-txt" id="cdTexto"></p>
+    <div id="cdCadastro" hidden>
+      <ol class="login-passos">
+        <li>Instale o <b>Google Authenticator</b> ou o <b>Microsoft Authenticator</b> no celular.</li>
+        <li>No aplicativo, toque em <b>+</b> e leia este QR code:</li>
+      </ol>
+      <div class="qr" id="cdQr"></div>
+      <a class="btn btn-ghost so-cel" id="cdAbrir">Abrir no aplicativo deste celular</a>
+      <details class="login-chave"><summary>Não consigo ler o QR code</summary>
+        <p class="caption">No aplicativo, escolha digitar a chave de configuração (baseada em tempo) e informe:</p>
+        <code id="cdChave"></code>
+      </details>
+    </div>
+    <div class="field">
+      <label class="label" for="cdCodigo" id="cdRotulo">Código de 6 dígitos</label>
+      <input class="input cod" id="cdCodigo" name="codigo" autocomplete="one-time-code" inputmode="numeric" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="7" required>
+    </div>
+    <label class="login-check" id="cdTrocarBox" hidden><input type="checkbox" id="cdTrocar"> <span>Perdi ou troquei de celular: quero cadastrar o aplicativo de novo</span></label>
+    <p class="login-err" id="cdErro" role="alert" hidden></p>
+    <button class="btn btn-primary" type="submit" id="cdBtn">Entrar</button>
+    <button class="btn btn-ghost" type="button" id="cdAlternar">Estou sem o celular</button>
+    <button class="btn btn-ghost" type="button" id="cdVoltar">Voltar</button>
+  </form>
+
+  <div class="card login-card" id="recBox" hidden>
+    <div class="eyebrow">Aplicativo cadastrado</div>
+    <h1 class="h3">Guarde estes códigos</h1>
+    <p class="login-txt">Se você perder o celular, um destes códigos deixa você entrar. Cada um vale uma vez, e eles <b>não aparecem de novo</b>. Guarde fora do celular.</p>
+    <ul class="rec" id="recLista"></ul>
+    <div class="login-dupla">
+      <button class="btn btn-ghost" type="button" id="recCopiar">Copiar</button>
+      <button class="btn btn-ghost" type="button" id="recBaixar">Baixar</button>
+    </div>
+    <label class="login-check"><input type="checkbox" id="recGuardei"> <span>Já guardei os códigos em um lugar seguro</span></label>
+    <button class="btn btn-primary" type="button" id="recBtn" disabled>Abrir o sistema</button>
+  </div>
 </div>
 
 <script src="assets/vendor/xlsx.full.min.js"></script>
+<script src="assets/vendor/qrcode.js"></script>
 <script src="assets/js/core.js"></script>
 <script src="assets/js/store.js"></script>
 <script src="assets/js/ui-lancar.js"></script>

@@ -16,6 +16,11 @@ DirectoryIndex index.html
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "same-origin"
   Header always set X-Frame-Options "DENY"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+  # Só código e dados deste site. "unsafe-inline" vale apenas para estilos (a página usa style="").
+  Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  # O navegador passa a usar só HTTPS neste endereço (1 ano).
+  Header always set Strict-Transport-Security "max-age=31536000"
 
   # Página e scripts: sempre conferir se há versão nova (as publicações trocam os arquivos no lugar).
   <FilesMatch "\.(html|js|css)$">
@@ -28,8 +33,8 @@ DirectoryIndex index.html
   </If>
 </IfModule>
 
-# Arquivos ocultos (manifesto de publicação etc.) e bancos SQLite nunca são servidos.
-<FilesMatch "^\.|\.sqlite">
+# Arquivos ocultos (manifesto de publicação etc.), bancos, logs e cópias de segurança nunca são servidos.
+<FilesMatch "^\.|\.sqlite|^error_log$|(\.(sql|bak|old|orig|save|swp|log|zip|gz|tar|ini)|~)$">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>

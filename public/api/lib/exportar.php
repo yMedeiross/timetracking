@@ -84,7 +84,8 @@ function exp_snapshot(PDO $db, array $u): array
 function exp_csv(array $entries): string
 {
     $q = static function (string $v): string {
-        return '"' . str_replace('"', '""', $v) . '"';
+        // texto que começa como fórmula ganha um apóstrofo: o Excel não executa nada ao abrir o CSV
+        return '"' . str_replace('"', '""', preg_match('/^\s*[=+\-@]|^[\t\r\n]/', $v) ? "'" . $v : $v) . '"';
     };
     $linhas = ['Data;Início;Fim;Horas;Processo;Atividade;Subiu'];
     foreach ($entries as $e) {

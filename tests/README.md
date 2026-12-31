@@ -7,6 +7,7 @@ Tudo roda com o Node, sem dependências (testado com o Node 26; precisa de `fetc
 | `core.test.mjs` | funções puras de `public/assets/js/core.js`: feriados, dias úteis, datas, KPIs, `fmtH`, `parseDur` | nada |
 | `repetidos.test.mjs` | `chaveProc` e `repetidos` (processo lançado 2 ou mais vezes no mesmo dia) | as duas funções em `core.js`; sem elas, fica pulada |
 | `api.test.mjs` | a API HTTP, conforme `docs/api.md` | servidor no ar com banco vazio e as variáveis abaixo; sem `TT_API`, fica pulada |
+| `seguranca.test.mjs` | 2FA, sessão, cookies, limites de tentativa, IP atrás da Cloudflare, cabeçalhos, CSV, bibliotecas | PHP no PATH (ou `TT_PHP`) com openssl, mbstring e pdo_sqlite; sobe o próprio servidor. Sem isso, os testes de servidor ficam pulados |
 | `roteiro-mobile.md` | roteiro de verificação no navegador em 375, 768 e 1280 px | navegador |
 
 ## Testes de unidade
@@ -29,7 +30,7 @@ A suíte cria o próprio usuário, grava cerca de 2 mil registros e termina esto
 | Variável | Valor |
 |---|---|
 | `TT_API` | endereço da página, a pasta que contém `api/` (ex.: `http://localhost:8091/`) |
-| `TT_SETUP_TOKEN` | o `setup_token` do `config.php` do servidor de teste |
+| `TT_SETUP_TOKEN` | o `setup_token` do `config.php` do servidor de teste (que também precisa de `chave_2fa`) |
 | `TT_EXPORT_TOKEN` | o `export_token` do mesmo `config.php`; sem ela, só os testes de export com token ficam pulados |
 
 ```bash

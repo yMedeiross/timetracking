@@ -88,7 +88,7 @@ $('#btnFolga').onclick = () => {
 $('#folgas').onclick = e => { const b = e.target.closest('[data-fol]'); if (!b) return; removerFolga(b.dataset.fol); persist(); };
 
 $('#btnCsv').onclick = () => {
-  const ym = dMes.value, q = v => `"${String(v).replace(/"/g, '""')}"`;
+  const ym = dMes.value, q = csvTexto;
   const rows = state.entries.filter(e => e.data.startsWith(ym)).sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio));
   const csv = ['Data;Início;Fim;Horas;Processo;Atividade;Subiu'].concat(rows.map(e =>
     [br(e.data), e.inicio, e.fim, e.horas.toFixed(2).replace('.', ','), q(e.processo), q(e.atividade), e.subiu ? 'Sim' : 'Não'].join(';'))).join('\r\n');

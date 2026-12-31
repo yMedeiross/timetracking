@@ -49,6 +49,15 @@ if ($nome[0] === '.' || preg_match('/\.(php|sqlite[^.]*)$/i', $nome)) {
     return $negar(403, 'Proibido');
 }
 
+// mesmos cabeçalhos de segurança do .htaccess (menos HSTS, que não se aplica a localhost)
+if (preg_match_all('/^\s*Header always set (\S+) "([^"]*)"/m', (string) file_get_contents($publico . '/.htaccess'), $cab, PREG_SET_ORDER)) {
+    foreach ($cab as $c) {
+        if ($c[1] !== 'Strict-Transport-Security') {
+            header($c[1] . ': ' . $c[2]);
+        }
+    }
+}
+
 $tipos = [
     'html' => 'text/html; charset=utf-8', 'css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8',
     'mjs' => 'text/javascript; charset=utf-8', 'json' => 'application/json; charset=utf-8', 'svg' => 'image/svg+xml',
@@ -59,6 +68,5 @@ $ext = strtolower(pathinfo($alvo, PATHINFO_EXTENSION));
 header('Content-Type: ' . ($tipos[$ext] ?? 'application/octet-stream'));
 header('Content-Length: ' . filesize($alvo));
 header('Cache-Control: no-cache');
-header('X-Content-Type-Options: nosniff');
 readfile($alvo);
 return true;

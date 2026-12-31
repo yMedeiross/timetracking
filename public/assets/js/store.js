@@ -23,6 +23,7 @@ const K = {
 const LOTE = 500;          // registros por envio (o servidor recusa mais de 2000)
 const ESPERA_SYNC = 800;   // ms de espera depois de uma alteração
 const INTERVALO_SYNC = 60000;
+const SEM_CONEXAO = 'Sem conexão com o servidor. Confira a internet e tente de novo.';
 
 const estadoVazio = () => ({ entries: [], folgas: [], config: { minimo: 120, meta: 140, nome: '' } });
 const filaVazia = () => ({ entries: {}, folgas: {}, config: null });
@@ -155,18 +156,21 @@ function entrar(sess) {
   return true;
 }
 
-async function fazerLogin(login, senha) {
-  const r = await api('login', { login, senha });
-  if (r.status === 200 && r.json && r.json.user) {
-    if (entrar(r.json)) return null;
-    await api('logout', {});
-    return 'Entrada cancelada.';
-  }
-  const e = r.json && r.json.erro, msg = r.json && r.json.mensagem;
-  if (e === 'credenciais') return msg || 'Login ou senha incorretos.';
-  if (e === 'tentativas') return msg || 'Muitas tentativas seguidas. Aguarde 15 minutos e tente de novo.';
-  if (r.status === 0) return 'Sem conexão com o servidor. Confira a internet e tente de novo.';
-  return msg || 'Não foi possível entrar agora. Tente de novo em instantes.';
+// Login em duas etapas. As duas funções devolvem { erro, codigo } ou { json }:
+// json.etapa = falta uma etapa ("codigo" ou "cadastro"); json.user = sessão aberta.
+async function etapaLogin(rota, corpo) {
+  const r = await api(rota, corpo);
+  if (r.status === 200 && r.json && (r.json.user || r.json.etapa)) return { json: r.json };
+  if (r.status === 0) return { erro: SEM_CONEXAO, codigo: 'rede' };
+  return { erro: (r.json && r.json.mensagem) || 'Não foi possível entrar agora. Tente de novo em instantes.', codigo: (r.json && r.json.erro) || 'servidor' };
+}
+const enviarSenha = (login, senha) => etapaLogin('login', { login, senha });
+const enviarCodigo = (codigo, trocar) => etapaLogin('codigo', { codigo, trocar });
+// abre o sistema com a sessão recebida; se a pessoa desistir (pendências de outro usuário), encerra a sessão
+async function concluirLogin(sess) {
+  if (entrar(sess)) return true;
+  await api('logout', {});
+  return false;
 }
 
 async function sair() {
@@ -178,6 +182,7 @@ async function sair() {
   if (![200, 204, 401].includes(r.status)) { toast('Não foi possível sair: sem resposta do servidor.', true); return; }
   if (!n) { state = estadoVazio(); rev = 0; lsDel(K.state); lsDel(K.rev); lsDel(K.fila); } // nada pendente: não deixa dados no aparelho
   lsSet(K.logado, false);
+  if (!n) { f.proc.value = ''; f.ativ.value = ''; $('#folMotivo').value = ''; editing = null; sug.hidden = true; sug.replaceChildren(); render(); renderDash(); } // nem na página fica rastro dos lançamentos
   pedirLogin();
 }
 
@@ -244,7 +249,13 @@ async function iniciar() {
     // este navegador já usou o servidor: sem resposta agora = sem conexão, nunca demonstração (a fila precisa continuar valendo)
     modo = 'servidor'; carregarCache(); aplicarInstancia(lsGet(K.inst, null));
     if (lsGet(K.logado, false)) { autenticado = true; erroSync = 'rede'; abrirApp(); }
-    else pedirLogin('Sem conexão com o servidor. Confira a internet e tente de novo.');
+    else pedirLogin(SEM_CONEXAO);
+    return;
+  }
+  if (!semServidor(location.protocol, r.status, r.json)) {
+    // primeira visita com o servidor fora do ar: login com aviso, nunca demonstração (o que fosse lançado ali se perderia)
+    modo = 'servidor'; carregarCache();
+    pedirLogin(r.status === 0 ? SEM_CONEXAO : 'O sistema está fora do ar no momento. Tente de novo em alguns minutos.');
     return;
   }
   // modo demonstração

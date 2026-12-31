@@ -16,8 +16,23 @@ CREATE TABLE IF NOT EXISTS users (
   login       VARCHAR(40)  NOT NULL,
   senha_hash  VARCHAR(255) NOT NULL,
   criado_em   INT UNSIGNED NOT NULL,
+  sessao_ver    INT UNSIGNED NOT NULL DEFAULT 0,     -- sobe na troca do autenticador e derruba as sessões antigas
+  totp_segredo  VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NULL, -- cifrado com a chave_2fa do config.php
+  totp_ativo_em INT UNSIGNED NULL,
+  totp_ultimo   BIGINT UNSIGNED NOT NULL DEFAULT 0,  -- último código aceito (impede reuso)
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_login (login)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Códigos de recuperação do 2FA: uso único, guardados só como resumo.
+CREATE TABLE IF NOT EXISTS recovery_codes (
+  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id    INT UNSIGNED NOT NULL,
+  resumo     CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  criado_em  INT UNSIGNED NOT NULL,
+  usado_em   INT UNSIGNED NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_recovery_user_resumo (user_id, resumo)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Contador "rev" por usuário: sobe a cada sincronização que grava algo.

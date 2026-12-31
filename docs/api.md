@@ -6,7 +6,8 @@ Este arquivo é a fonte da verdade entre a interface (`public/assets/js`) e o se
 
 - Base: `api/`, relativa à página (o sistema pode ficar numa subpasta). Mesma origem, sem CORS.
 - Corpo e resposta em JSON UTF-8. Datas `AAAA-MM-DD`, horas `HH:MM`.
-- Autenticação por cookie de sessão (`HttpOnly`, `SameSite=Lax`, `Secure` quando em HTTPS).
+- Autenticação em duas etapas: senha e código (TOTP). Só depois do código existe sessão.
+- Sessão por cookie `HttpOnly`, `SameSite=Strict` e `Secure`, com o nome `__Host-TTSESSID` (numa subpasta, `TTSESSID`). Só em `localhost` o `Secure` e o prefixo são dispensados. Vale 30 dias a partir do login, ou 7 dias sem uso.
 - Todo `POST` exige o cabeçalho `X-Requested-With: TimeTracking`. Sem ele: `403`.
 - Erros: `{ "erro": "<codigo>", "mensagem": "<texto para a pessoa>" }`.
 
@@ -15,14 +16,16 @@ Este arquivo é a fonte da verdade entre a interface (`public/assets/js`) e o se
 | 400 | `invalido` | corpo malformado ou campo fora da regra |
 | 401 | `sessao` | sem sessão válida |
 | 401 | `credenciais` | login ou senha errados |
+| 401 | `codigo` | código do 2FA ou de recuperação errado ou já usado |
 | 403 | `proibido` | cabeçalho ausente, token errado |
-| 413 | `grande` | mais de 2000 registros num envio |
-| 429 | `tentativas` | 5 logins errados em 15 min (por IP e por login) |
+| 413 | `grande` | mais de 2000 registros num envio, ou corpo acima de 16 KB em `login`, `codigo` e `setup` |
+| 429 | `tentativas` | 5 erros em 15 min: login (por IP e por login), código (por usuário) ou setup (por IP) |
 | 500 | `interno` | falha do servidor (sem detalhes na resposta) |
+| 500 | `config` | falta `chave_2fa` no `config.php`: ninguém entra |
 
 ## Modo demonstração
 
-A interface chama `GET api/session` ao abrir. Se a resposta não for JSON com status 200 ou 401 (arquivo aberto direto, GitHub Pages, servidor sem PHP), ela entra em modo demonstração: tudo fica só no `localStorage`, com dados de exemplo, sem tela de login.
+A interface chama `GET api/session` ao abrir. Ela só entra em modo demonstração (tudo no `localStorage`, com dados de exemplo e sem login) quando não existe servidor: arquivo aberto direto, ou `404`/`405`/`501` sem JSON (GitHub Pages, hospedagem sem PHP). Queda, erro do servidor ou falta de rede mostram o login com um aviso, nunca a demonstração.
 
 ## Tipos
 
@@ -58,9 +61,22 @@ A interface chama `GET api/session` ao abrir. Se a resposta não for JSON com st
 - `401` `sessao`
 
 ### `POST api/login`
-Corpo: `{ "login": "…", "senha": "…" }`
-- `200` igual a `GET api/session`
+Primeira etapa. Corpo: `{ "login": "…", "senha": "…" }`
+- `200` `{ "etapa": "codigo" }`: falta o código do aplicativo
+- `200` `{ "etapa": "cadastro", "segredo": "BASE32", "uri": "otpauth://totp/…" }`: primeiro acesso, falta cadastrar o aplicativo. O QR code é desenhado no próprio navegador
 - `401` `credenciais`, `429` `tentativas`
+
+O cookie recebido aqui só serve para `POST api/codigo`, por 10 minutos.
+
+### `POST api/codigo`
+Segunda etapa. Corpo: `{ "codigo": "123456", "trocar": false }`. `codigo` é o do aplicativo (6 dígitos) ou um de recuperação (`XXXX-XXXX-XXXX`).
+- `200` igual a `GET api/session`: sessão aberta, com id novo. Traz também:
+  - `"recuperacao": [10 códigos]` ao concluir um cadastro. É a única vez que aparecem
+  - `"recuperacaoRestantes": 9` ao entrar com um código de recuperação
+- `200` com `"etapa": "cadastro"`: código de recuperação com `"trocar": true` (celular perdido). O aplicativo antigo só deixa de valer quando o novo é confirmado; nesse momento todas as sessões abertas caem e os códigos de recuperação são trocados
+- `401` `codigo`; `401` `sessao` (passou de 10 minutos: volta para a senha); `429` `tentativas`
+
+TOTP da RFC 6238: SHA-1, 6 dígitos, 30 s, com tolerância de uma janela para cada lado. Cada código vale uma vez.
 
 ### `POST api/logout`
 - `204`

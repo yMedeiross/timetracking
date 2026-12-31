@@ -29,6 +29,10 @@ return [
     // Depois de criar o usuário, pode deixar vazio.
     'setup_token' => '',
 
+    // Chave que protege o login em duas etapas no banco. Obrigatória: sem ela ninguém entra. Mínimo de 32 caracteres.
+    // NÃO troque depois de criar o usuário: o aplicativo autenticador e os códigos de recuperação deixariam de valer.
+    'chave_2fa' => '',
+
     // E-mail diário do cron.php (CSV + JSON em anexo).
     'mail_to'   => '',                 // quem recebe
     'mail_from' => '',                 // remetente: use um endereço do próprio domínio da hospedagem

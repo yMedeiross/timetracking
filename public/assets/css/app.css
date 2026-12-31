@@ -172,6 +172,21 @@ td.proc { word-break: break-all; font-size: .82rem; }
 .login-card .btn { width: 100%; min-height: 48px; margin-top: 4px; }
 .login-card .input { font-size: 16px; height: 48px; }
 .login-err { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--r-sm); background: rgba(217,58,58,.1); color: #b32626; font-weight: 600; font-size: .88rem; }
+/* segunda etapa (código) e códigos de recuperação */
+.login-card[hidden], .login-card [hidden] { display: none !important; }
+.login-txt { margin: 0 0 14px; font-size: .92rem; line-height: 1.5; }
+.login-passos { margin: 0 0 12px; padding-left: 20px; font-size: .9rem; line-height: 1.5; }
+.login-passos li + li { margin-top: 6px; }
+.qr { width: min(220px, 70vw); margin: 0 auto 12px; border: 1.5px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+.qr svg { display: block; width: 100%; height: auto; }
+.login-chave { margin: 10px 0 16px; font-size: .88rem; }
+.login-chave summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.login-chave code { display: block; margin-top: 6px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--cream-2); font-size: .95rem; overflow-wrap: anywhere; user-select: all; }
+.login-card .cod { font-size: 1.35rem; font-weight: 700; letter-spacing: .14em; text-align: center; }
+.login-check { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px; font-size: .9rem; line-height: 1.4; cursor: pointer; }
+.login-check input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--orange); }
+.rec { list-style: none; margin: 0 0 12px; padding: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border-radius: var(--r-sm); background: var(--cream-2); font: 700 .84rem ui-monospace, Consolas, monospace; text-align: center; user-select: all; }
+.login-dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
 body.boot > *, body.locked > :not(.login):not(.toast) { display: none !important; }
 body.boot::before { content: 'Carregando…'; position: fixed; inset: 0; display: grid; place-items: center; color: var(--gray); font: 600 .9rem var(--font-sans); }
 
@@ -242,6 +257,7 @@ body.boot::before { content: 'Carregando…'; position: fixed; inset: 0; display
   .folga-form { grid-template-columns: 1fr; gap: 10px; }
   .folga-form .btn { width: 100%; }
   .so-cel { display: inline; }
+  .login-card .btn.so-cel { display: inline-flex; margin-bottom: 4px; }
   .kpis, .dash-top, .cal-row { gap: 12px; }
   .dash-top { margin-bottom: 12px; }
   .cal-row { margin-top: 12px; }

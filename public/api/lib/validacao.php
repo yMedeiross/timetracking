@@ -39,7 +39,7 @@ function v_texto($v, int $min, int $max): ?string
 
 function v_data($v): ?string
 {
-    if (!is_string($v) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m)) {
+    if (!is_string($v) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $v, $m)) {
         return null;
     }
     return checkdate((int) $m[2], (int) $m[3], (int) $m[1]) && (int) $m[1] >= 1900 ? $v : null;
@@ -47,7 +47,7 @@ function v_data($v): ?string
 
 function v_hora($v): ?string
 {
-    return is_string($v) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v) ? $v : null;
+    return is_string($v) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $v) ? $v : null;
 }
 
 /** Inteiro não negativo (aceita 12.0 vindo do JSON). */
@@ -99,7 +99,7 @@ function v_lancamento($r, int $i, int $agoraMs): array
         throw new ErroHttp(400, 'invalido', $onde . ': precisa ser um objeto.');
     }
     $id = $r['id'] ?? null;
-    if (!is_string($id) || !preg_match('/^[A-Za-z0-9-]{8,64}$/', $id)) {
+    if (!is_string($id) || !preg_match('/^[A-Za-z0-9-]{8,64}$/D', $id)) {
         throw v_erro($onde, 'id');
     }
     $data = v_data($r['data'] ?? null);
@@ -165,7 +165,7 @@ function v_login($v): ?string
         return null;
     }
     $l = strtolower(trim($v));
-    return preg_match('/^[a-z0-9._-]{3,40}$/', $l) ? $l : null;
+    return preg_match('/^[a-z0-9._-]{3,40}$/D', $l) ? $l : null;
 }
 
 /** Número sem ".0" quando é inteiro (120 em vez de 120.0 no JSON). */

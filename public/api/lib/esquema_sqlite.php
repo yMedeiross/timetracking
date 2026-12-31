@@ -11,7 +11,19 @@ return [
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         login TEXT NOT NULL UNIQUE,
         senha_hash TEXT NOT NULL,
-        criado_em INTEGER NOT NULL
+        criado_em INTEGER NOT NULL,
+        sessao_ver INTEGER NOT NULL DEFAULT 0,
+        totp_segredo TEXT NULL,
+        totp_ativo_em INTEGER NULL,
+        totp_ultimo INTEGER NOT NULL DEFAULT 0
+    )',
+    'CREATE TABLE IF NOT EXISTS recovery_codes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        resumo TEXT NOT NULL,
+        criado_em INTEGER NOT NULL,
+        usado_em INTEGER NULL,
+        UNIQUE (user_id, resumo)
     )',
     'CREATE TABLE IF NOT EXISTS revs (
         user_id INTEGER NOT NULL PRIMARY KEY,

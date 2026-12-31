@@ -9,6 +9,7 @@
 import { describe, test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID, randomBytes } from 'node:crypto';
+import { totp, esperarPasso } from './totp.mjs';
 
 const BASE = (process.env.TT_API || '').trim();
 const SETUP_TOKEN = process.env.TT_SETUP_TOKEN || '';
@@ -58,6 +59,19 @@ class Cliente {
   post(rota, corpo, opts = {}) { return this.pedir('POST', rota, { corpo, ...opts, headers: { ...XRW, ...opts.headers } }); }
   // POST sem o cabeçalho X-Requested-With
   postCru(rota, corpo, opts = {}) { return this.pedir('POST', rota, { corpo, ...opts }); }
+}
+
+// login completo: senha e, em seguida, código. No primeiro acesso cadastra o aplicativo e guarda o segredo.
+let segredo = null, ultimoPasso = 0, recuperacao = [];
+async function entrar(cli) {
+  const j = ok(await cli.post('login', { login: LOGIN, senha: SENHA }));
+  assert.ok(!j.user, 'a senha sozinha não devolve sessão');
+  assert.equal(j.etapa, segredo ? 'codigo' : 'cadastro');
+  if (!segredo) segredo = j.segredo;
+  ultimoPasso = await esperarPasso(ultimoPasso);
+  const r = ok(await cli.post('codigo', { codigo: totp(segredo, ultimoPasso) }));
+  if (r.recuperacao) recuperacao = r.recuperacao;
+  return r;
 }
 
 const resumo = r => `status ${r.status}, corpo ${r.texto.slice(0, 300) || '(vazio)'}`;
@@ -185,8 +199,8 @@ describe('API', { skip, concurrency: false }, () => {
       erro(await new Cliente().pedir('POST', 'login', { bruto: '{login:', headers: XRW }), 400, 'invalido');
     });
 
-    test('login certo → 200 com user e instancia', async () => {
-      const j = ok(await c.post('login', { login: LOGIN, senha: SENHA }));
+    test('senha e código certos → 200 com user e instancia', async () => {
+      const j = await entrar(c);
       assert.equal(j.user.login, LOGIN);
       assert.ok(Number.isInteger(j.user.id), 'user.id é inteiro');
       assert.equal(typeof j.instancia.nomeApp, 'string');
@@ -196,11 +210,11 @@ describe('API', { skip, concurrency: false }, () => {
       assert.ok(!('senha' in j.user) && !('hash' in j.user) && !/senha|hash|password/i.test(JSON.stringify(j)), 'nada de senha na resposta');
     });
 
-    test('cookie de sessão é HttpOnly e SameSite=Lax', async () => {
+    test('cookie de sessão é HttpOnly e SameSite=Strict', async () => {
       assert.ok(c.cookies.size >= 1, 'o login deve deixar um cookie de sessão');
       for (const a of c.atributos) {
         assert.equal(a.httponly, true, `cookie ${a.nome} sem HttpOnly`);
-        assert.equal(String(a.samesite).toLowerCase(), 'lax', `cookie ${a.nome} sem SameSite=Lax`);
+        assert.equal(String(a.samesite).toLowerCase(), 'strict', `cookie ${a.nome} sem SameSite=Strict`);
         if (raiz.startsWith('https:')) assert.equal(a.secure, true, `cookie ${a.nome} sem Secure em HTTPS`);
       }
     });
@@ -645,7 +659,7 @@ describe('API', { skip, concurrency: false }, () => {
 
     test('dá para entrar de novo e os dados continuam lá', async () => {
       const novo = new Cliente();
-      ok(await novo.post('login', { login: LOGIN, senha: SENHA }));
+      await entrar(novo);
       const j = ok(await sync({ since: 0 }, novo));
       assert.ok(j.rev >= rev, 'o rev não volta atrás');
       assert.ok(j.entries.length >= 2000);

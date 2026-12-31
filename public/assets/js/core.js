@@ -65,6 +65,11 @@ function parseDur(s) {
   return m ? +m[1] : NaN;
 }
 
+// campo de texto do CSV: aspas escapadas e, se começar como fórmula, um apóstrofo (o Excel não executa nada ao abrir)
+const csvTexto = v => { const s = String(v); return `"${(/^\s*[=+\-@]|^[\t\r\n]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
+// sem servidor de verdade (arquivo aberto direto ou hospedagem estática)? Falha, queda e manutenção NÃO contam
+const semServidor = (protocolo, status, json) => protocolo === 'file:' || ([404, 405, 501].includes(status) && !json);
+
 /* ================= Processo repetido ================= */
 // chave de comparação do nº do processo: minúsculas, só letras e dígitos
 const chaveProc = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -156,5 +161,5 @@ function exemplos(hoje) {
   });
 }
 
-if (typeof module === 'object' && module.exports) module.exports = { pad, iso, br, todayIso, toMin, fromMin, fmtH, pascoa, feriados, diasUteis, toDate, addDays, segunda, calcKpis, parseDur,
+if (typeof module === 'object' && module.exports) module.exports = { pad, iso, br, todayIso, toMin, fromMin, fmtH, pascoa, feriados, diasUteis, toDate, addDays, segunda, calcKpis, parseDur, csvTexto, semServidor,
   chaveProc, repetidos, vezesNoDia, horasDe, idValido, semHoras, contarFila, montarLote, aplicarSync, exemplos };

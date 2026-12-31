@@ -12,6 +12,7 @@ require __DIR__ . '/lib/validacao.php';
 require __DIR__ . '/lib/configuracao.php';
 require __DIR__ . '/lib/db.php';
 require __DIR__ . '/lib/sessao.php';
+require __DIR__ . '/lib/totp.php';
 require __DIR__ . '/lib/auth.php';
 require __DIR__ . '/lib/sync.php';
 require __DIR__ . '/lib/exportar.php';
@@ -25,7 +26,7 @@ set_error_handler(static function (int $nivel, string $msg, string $arquivo, int
 
 function tt_principal(): void
 {
-    $rotas = ['session' => 'GET', 'login' => 'POST', 'logout' => 'POST', 'sync' => 'POST', 'export' => 'GET', 'setup' => 'POST'];
+    $rotas = ['session' => 'GET', 'login' => 'POST', 'codigo' => 'POST', 'logout' => 'POST', 'sync' => 'POST', 'export' => 'GET', 'setup' => 'POST'];
 
     $cfg = config_carregar();
     [$base, $rota] = http_rota();
@@ -58,11 +59,15 @@ function tt_principal(): void
             return;
 
         case 'login':
-            http_responder(200, auth_login($db, $cfg, $base, http_ler_json()));
+            http_responder(200, auth_login($db, $cfg, $base, http_ler_json(TT_CORPO_PEQUENO)));
+            return;
+
+        case 'codigo':
+            http_responder(200, auth_codigo($db, $cfg, $base, http_ler_json(TT_CORPO_PEQUENO)));
             return;
 
         case 'setup':
-            http_responder(201, auth_setup($db, $cfg, http_ler_json()));
+            http_responder(201, auth_setup($db, $cfg, http_ler_json(TT_CORPO_PEQUENO)));
             return;
 
         case 'sync':
