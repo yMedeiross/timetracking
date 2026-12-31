@@ -35,9 +35,12 @@ Projeto full stack em PHP, MySQL e JavaScript puro, da interface à publicação
   <a href="#-como-usar">Como usar</a>
 </p>
 
+<p><a href="https://ymedeiross.github.io/timetracking/"><b>▶️ Testar a demonstração online</b></a><br>
+<sub>Sem login, com dados fictícios guardados só no seu navegador.</sub></p>
+
 </div>
 
-<p align="center"><img src="docs/images/dashboard.png" alt="Dashboard do Time Tracking, com horas do mês, metas, calendário e gráfico da semana" width="100%"></p>
+<p align="center"><a href="https://ymedeiross.github.io/timetracking/"><img src="docs/images/dashboard.png" alt="Dashboard do Time Tracking, com horas do mês, metas, calendário e gráfico da semana" width="100%"></a></p>
 
 <details>
 <summary><b>📑 Índice</b></summary>
@@ -70,7 +73,7 @@ O **Time Tracking** nasceu dessa necessidade real e responde a essas perguntas n
 | | |
 |---|---|
 | **⏰ Registro rápido**<br>Data, horário, processo e atividade, com atalhos de duração e sugestões do que já foi usado. | **🎯 Meta que se ajusta**<br>Calcula feriados, aceita folgas e redistribui as horas pelos dias úteis restantes. |
-| **📊 Dashboard**<br>Horas feitas contra o mínimo e a meta, média necessária, horas a repor, calendário e gráfico da semana. | **🔔 Menos erros**<br>Avisa quando horários se sobrepõem e destaca processos repetidos no dia e no mês. |
+| **📊 Dashboard**<br>Horas feitas contra o mínimo e a meta, média necessária, horas a repor, calendário e gráfico da semana. | **🔔 Menos erros**<br>Avisa quando horários se sobrepõem e destaca processos repetidos no dia e no mês, com filtros por processo e período. |
 | **📱 Celular e computador**<br>O layout se adapta à tela. Com o sistema já aberto, dá para lançar sem internet e enviar depois. | **📗 Dados portáteis**<br>Baixa o mês em Excel e junta planilhas sem duplicar, com um resumo antes de confirmar. |
 
 ### 🎬 Telas do sistema
@@ -189,7 +192,9 @@ CSS, scripts e fontes agora são carregados à parte e aproveitados pelo cache. 
 
 ### 👀 Ver a demonstração
 
-Precisa de Python 3. Não exige banco nem login: o sistema abre com dados fictícios, guardados só no navegador.
+**[Abrir a demonstração online](https://ymedeiross.github.io/timetracking/)**: não exige instalação nem login. O sistema abre com dados fictícios, guardados só no navegador.
+
+Para rodar a mesma demonstração no seu computador, com Python 3:
 
 ```bash
 git clone https://github.com/yMedeiross/timetracking.git
