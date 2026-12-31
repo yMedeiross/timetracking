@@ -4,6 +4,11 @@
   "description": "Controle de horas por atividade, com metas mensais e dashboard",
   "scripts": {
     "test": "node --test",
-    "dev": "python -m http.server 8080 --directory public"
+    "dev": "python -m http.server 8080 --directory public",
+    "dev:php": "php -S localhost:8080 scripts/dev-router.php",
+    "deploy": "node scripts/deploy.mjs"
+  },
+  "devDependencies": {
+    "basic-ftp": "^5.0.5"
   }
 }
