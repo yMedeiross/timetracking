@@ -65,4 +65,96 @@ function parseDur(s) {
   return m ? +m[1] : NaN;
 }
 
-if (typeof module === 'object' && module.exports) module.exports = { pad, iso, br, todayIso, toMin, fromMin, fmtH, pascoa, feriados, diasUteis, toDate, addDays, segunda, calcKpis, parseDur };
+/* ================= Processo repetido ================= */
+// chave de comparação do nº do processo: minúsculas, só letras e dígitos
+const chaveProc = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// contagem de lançamentos por "data|chaveProc(processo)" — 2 ou mais = possível lançamento em dobro
+function repetidos(entries) {
+  const m = new Map();
+  for (const e of entries) {
+    const k = chaveProc(e.processo);
+    if (e.deleted || !k) continue;
+    const c = e.data + '|' + k;
+    m.set(c, (m.get(c) || 0) + 1);
+  }
+  return m;
+}
+const vezesNoDia = (rep, e) => rep.get(e.data + '|' + chaveProc(e.processo)) || 0;
+
+/* ================= Sincronização (parte pura) ================= */
+const horasDe = e => /^\d{1,2}:\d{2}$/.test(e.inicio || '') && /^\d{1,2}:\d{2}$/.test(e.fim || '') ? (toMin(e.fim) - toMin(e.inicio)) / 60 : 0;
+const idValido = id => /^[A-Za-z0-9-]{8,64}$/.test(String(id ?? ''));
+const semHoras = e => ({ id: e.id, data: e.data, inicio: e.inicio, fim: e.fim, processo: e.processo, atividade: e.atividade, subiu: !!e.subiu, updatedAt: e.updatedAt || 0, deleted: !!e.deleted });
+const contarFila = fila => Object.keys(fila.entries).length + Object.keys(fila.folgas).length + (fila.config ? 1 : 0);
+
+// recorta da fila o que vai num envio (no máximo "max" registros); "cheio" = sobrou coisa para o próximo
+function montarLote(fila, max) {
+  const entries = Object.values(fila.entries).slice(0, max);
+  const folgas = Object.values(fila.folgas).slice(0, Math.max(0, max - entries.length));
+  const total = Object.keys(fila.entries).length + Object.keys(fila.folgas).length;
+  return { entries, folgas, config: fila.config || null, cheio: entries.length + folgas.length < total };
+}
+
+// aplica a resposta do servidor por cima do estado local e tira da fila o que foi enviado.
+// O que mudou de novo durante o envio (updatedAt diferente do enviado) continua na fila e não é sobrescrito.
+function aplicarSync(state, fila, lote, resp) {
+  const fe = { ...fila.entries }, ff = { ...fila.folgas };
+  let fc = fila.config, mudou = false;
+  lote.entries.forEach(e => { if (fe[e.id] && fe[e.id].updatedAt === e.updatedAt) delete fe[e.id]; });
+  lote.folgas.forEach(f => { if (ff[f.data] && ff[f.data].updatedAt === f.updatedAt) delete ff[f.data]; });
+  if (lote.config && fc && fc.updatedAt === lote.config.updatedAt) fc = null;
+
+  const porId = new Map(state.entries.map(e => [e.id, e]));
+  (resp.entries || []).forEach(r => {
+    if (!r || fe[r.id]) return;
+    const atual = porId.get(r.id);
+    if (r.deleted) { if (atual) { porId.delete(r.id); mudou = true; } return; }
+    const novo = { ...semHoras(r), horas: horasDe(r) };
+    if (!atual || JSON.stringify(semHoras(atual)) !== JSON.stringify(semHoras(novo))) mudou = true;
+    porId.set(r.id, novo);
+  });
+  const porData = new Map(state.folgas.map(f => [f.data, f]));
+  (resp.folgas || []).forEach(r => {
+    if (!r || ff[r.data]) return;
+    const atual = porData.get(r.data);
+    if (r.deleted) { if (atual) { porData.delete(r.data); mudou = true; } return; }
+    const novo = { data: r.data, motivo: String(r.motivo ?? ''), updatedAt: r.updatedAt || 0 };
+    if (!atual || atual.motivo !== novo.motivo || (atual.updatedAt || 0) !== novo.updatedAt) mudou = true;
+    porData.set(r.data, novo);
+  });
+  let config = state.config;
+  if (!fc && resp.config) {
+    const c = resp.config;
+    config = { minimo: Number(c.minimo) || state.config.minimo, meta: Number(c.meta) || state.config.meta, nome: String(c.nome ?? ''), updatedAt: c.updatedAt || 0 };
+    if (config.minimo !== state.config.minimo || config.meta !== state.config.meta || config.nome !== (state.config.nome || '')) mudou = true;
+  }
+  const rev = Number(resp.rev);
+  return { state: { entries: [...porId.values()], folgas: [...porData.values()], config }, fila: { entries: fe, folgas: ff, config: fc },
+    rev: Number.isFinite(rev) ? rev : 0, mudou };
+}
+
+/* ================= Dados de exemplo (modo demonstração) ================= */
+// 12 lançamentos fictícios nos 5 últimos dias úteis; o primeiro dia tem um processo repetido de propósito
+function exemplos(hoje) {
+  const dias = [];
+  for (let d = hoje; dias.length < 5; d = addDays(d, -1)) {
+    const w = toDate(d).getDay();
+    if (w > 0 && w < 6 && !feriados(+d.slice(0, 4))[d]) dias.push(d);
+  }
+  const P = ['0000101-11.2026.0.00.0001', '0000202-22.2026.0.00.0002', '0000303-33.2025.0.00.0003', '0000404-44.2026.0.00.0004', '0000505-55.2024.0.00.0005'];
+  const linhas = [
+    [0, '09:00', '10:30', 0, 'Peticionamento'], [0, '10:30', '11:15', 1, 'Análise dos autos'], [0, '14:00', '15:00', 0, 'Revisão do cálculo'],
+    [1, '09:15', '11:00', 2, 'Reunião Cliente'], [1, '13:30', '15:45', 3, 'Avaliação Liminar'], [1, '16:00', '17:30', 1, 'Peticionamento'],
+    [2, '08:45', '12:00', 4, 'Análise dos autos'], [2, '14:00', '16:20', 2, 'Acordo pós sentença'],
+    [3, '09:00', '11:40', 3, 'Revisão Liminar'], [3, '13:00', '17:00', 0, 'Solicitação de provisão'],
+    [4, '10:00', '12:30', 1, 'Avaliar Cumprimento'], [4, '14:15', '17:45', 4, 'Pagamento acordo'],
+  ];
+  return linhas.map(([d, inicio, fim, p, atividade], i) => {
+    const e = { id: 'exemplo-' + pad(i + 1), data: dias[d], inicio, fim, processo: P[p], atividade, subiu: d >= 2, updatedAt: 0, deleted: false };
+    e.horas = horasDe(e);
+    return e;
+  });
+}
+
+if (typeof module === 'object' && module.exports) module.exports = { pad, iso, br, todayIso, toMin, fromMin, fmtH, pascoa, feriados, diasUteis, toDate, addDays, segunda, calcKpis, parseDur,
+  chaveProc, repetidos, vezesNoDia, horasDe, idValido, semHoras, contarFila, montarLote, aplicarSync, exemplos };

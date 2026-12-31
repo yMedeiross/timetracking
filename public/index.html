@@ -2,37 +2,45 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#232323">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Time Tracking</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="assets/css/tokens.css">
 <link rel="stylesheet" href="assets/css/app.css">
 </head>
-<body>
+<body class="boot">
 <nav class="navbar">
-  <span class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#232323"/><circle cx="32" cy="32" r="19" fill="none" stroke="#f05d32" stroke-width="5.5"/><path d="M32 21v11l8 5.5" fill="none" stroke="#f2efdd" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Time <b>Tracking</b></span></span>
-  <div class="tabs" role="tablist">
-    <button class="nav-link active" data-tab="lancar" role="tab">Lançar</button>
-    <button class="nav-link" data-tab="dash" role="tab">Dashboard</button>
+  <span class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#232323"/><circle cx="32" cy="32" r="19" fill="none" stroke="#f05d32" stroke-width="5.5"/><path d="M32 21v11l8 5.5" fill="none" stroke="#f2efdd" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand-name">Time <b>Tracking</b></span></span>
+  <div class="tabs" role="tablist" aria-label="Seções">
+    <button class="nav-link active" data-tab="lancar" role="tab" aria-selected="true">Lançar</button>
+    <button class="nav-link" data-tab="dash" role="tab" aria-selected="false">Dashboard</button>
   </div>
   <span class="spacer"></span>
-  <span id="status" class="badge status"></span>
-  <button class="btn btn-ghost btn-nav" id="btnSaveFile" title="Salvar Arquivos" data-tip="Baixa a planilha .xlsx com tudo">Salvar Arquivos</button>
-  <button class="btn btn-ghost btn-nav" id="btnUseFile" title="Usar Arquivo" data-tip="Troca os dados atuais pelos da planilha escolhida">Usar Arquivo</button>
-  <button class="btn btn-ghost btn-nav" id="btnMergeFile" title="Juntar planilhas" data-tip="Soma outra planilha à atual (ignora IDs repetidos)">Juntar planilhas</button>
+  <span id="status" class="badge status" role="status" aria-live="polite"></span>
+  <button type="button" class="btn-menu" id="btnMenu" aria-label="Menu de ações" aria-expanded="false" aria-controls="navActions"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div class="nav-actions" id="navActions">
+    <button class="btn btn-ghost btn-nav" id="btnSaveFile" title="Baixa a planilha .xlsx com tudo">Salvar Arquivos</button>
+    <button class="btn btn-ghost btn-nav" id="btnUseFile" title="Troca os dados atuais pelos da planilha escolhida">Usar Arquivo</button>
+    <button class="btn btn-ghost btn-nav" id="btnMergeFile" title="Soma outra planilha à atual (ignora IDs repetidos)">Juntar planilhas</button>
+    <button class="btn btn-ghost btn-nav" id="btnLogout" title="Encerra a sessão neste aparelho" hidden>Sair</button>
+  </div>
   <input type="file" id="fileIn" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+</nav>
+
+<!-- abas no rodapé (só no celular) -->
+<nav class="tabbar" role="tablist" aria-label="Seções">
+  <button data-tab="lancar" class="active" role="tab" aria-selected="true"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Lançar</span></button>
+  <button data-tab="dash" role="tab" aria-selected="false"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Dashboard</span></button>
 </nav>
 
 <div class="bg-aurora"></div>
 <main class="wrap">
   <h1 class="h1 hello reveal">Olá, <span class="user-name" id="userName" contenteditable="true" spellcheck="false" role="textbox" aria-label="Seu nome (clique para editar)" data-ph="como quer ser chamado?"></span><span class="bang">!</span></h1>
-  <details class="card connect" id="connect" hidden>
-    <summary><span class="badge badge-warning badge-dot">Atenção</span><span id="connectSum"></span></summary>
-    <div class="connect-body">
-      <p id="connectMsg"></p>
-      <button class="btn btn-primary" id="btnConnect">Escolher pasta de dados</button>
-    </div>
-  </details>
 
   <!-- ============ LANÇAR ============ -->
   <section class="page active" id="page-lancar">
@@ -71,18 +79,18 @@
           <button type="button" class="btn btn-chip" data-add="45">+45 min</button>
           <button type="button" class="btn btn-chip" data-add="60">+1h</button>
           <span class="quick" data-tip="Tempo usado: 00:45, 1:20, 24…">
-            <input class="input" id="fQuick" inputmode="numeric" placeholder="00:45" aria-label="Minuto rápido: tempo usado (hh:mm)">
+            <input class="input" id="fQuick" inputmode="numeric" enterkeyhint="done" placeholder="00:45" aria-label="Minuto rápido: tempo usado (hh:mm)">
             <button type="button" class="btn btn-chip" id="btnQuick">Minuto rápido</button>
           </span>
         </div>
         <div class="field">
           <label class="label" for="fProc">Nº do processo</label>
-          <input class="input" id="fProc" list="procList" placeholder="0000000-00.0000.0.00.0000" required>
+          <input class="input" id="fProc" list="procList" placeholder="0000000-00.0000.0.00.0000" required maxlength="120" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next">
           <datalist id="procList"></datalist>
         </div>
         <div class="field">
           <label class="label" for="fAtiv">Atividade desenvolvida</label>
-          <input class="input" id="fAtiv" placeholder="Comece a digitar…" required role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false">
+          <input class="input" id="fAtiv" placeholder="Comece a digitar…" required maxlength="300" inputmode="text" autocapitalize="sentences" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false">
           <ul class="suggest" id="sug" role="listbox" hidden></ul>
         </div>
         <div class="form-actions">
@@ -103,10 +111,13 @@
             <button type="button" data-view="mes">Mês</button>
           </div>
         </div>
-        <div class="table-scroll"><table>
-          <thead><tr><th class="c-data">Data</th><th>Horário</th><th>Horas</th><th>Processo</th><th>Atividade</th><th title="Já lançou na ferramenta do escritório?">Subiu</th><th></th></tr></thead>
-          <tbody id="tbody"></tbody>
-        </table></div>
+        <div id="lista" class="dia">
+          <div class="table-scroll"><table>
+            <thead><tr><th class="c-data">Data</th><th>Horário</th><th>Horas</th><th>Processo</th><th>Atividade</th><th title="Já lançou na ferramenta do escritório?">Subiu</th><th><span class="sr-only">Ações</span></th></tr></thead>
+            <tbody id="tbody"></tbody>
+          </table></div>
+          <ul class="cards" id="cards"></ul>
+        </div>
       </div>
     </div>
   </section>
@@ -118,8 +129,8 @@
         <div class="eyebrow">Acompanhamento mensal</div>
         <div class="display">Dash<span class="outline-orange">board</span></div>
       </div>
-      <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap">
-        <div><label class="label" for="dMes">Mês</label><input class="input" type="month" id="dMes" style="width:180px"></div>
+      <div class="dash-ctl">
+        <div class="dash-mes"><label class="label" for="dMes">Mês</label><input class="input" type="month" id="dMes"></div>
         <button class="btn btn-dark" id="btnCsv">Exportar CSV</button>
       </div>
     </div>
@@ -133,10 +144,10 @@
       <div class="card reveal d2">
         <div class="h5" style="margin:0">Feriados e folgas do mês</div>
         <p class="caption" style="margin:4px 0 12px">Folgas saem dos dias úteis — a meta é redistribuída nos demais dias.</p>
-        <div class="row" style="grid-template-columns:150px 1fr auto">
+        <div class="folga-form">
           <input class="input" type="date" id="folData" aria-label="Data da folga">
-          <input class="input" id="folMotivo" placeholder="Motivo (ex.: ponte, férias)" aria-label="Motivo">
-          <button class="btn btn-primary" id="btnFolga" type="button">+</button>
+          <input class="input" id="folMotivo" placeholder="Motivo (ex.: ponte, férias)" aria-label="Motivo" maxlength="200" autocapitalize="sentences" enterkeyhint="done">
+          <button class="btn btn-primary" id="btnFolga" type="button" aria-label="Adicionar folga"><span aria-hidden="true">+</span><span class="so-cel">Adicionar folga</span></button>
         </div>
         <ul class="folgas-list" id="folgas"></ul>
       </div>
@@ -163,16 +174,23 @@
 </main>
 <footer class="foot">Desenvolvedor responsável: <a href="https://www.linkedin.com/in/vinimmedeiros/" target="_blank" rel="noopener">Vinicius Medeiros</a></footer>
 
-<div class="modal-backdrop" id="modal" hidden>
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalT">
-    <div class="eyebrow">17h · backup diário</div>
-    <div class="h3" id="modalT" style="margin:8px 0">Hora de salvar uma cópia</div>
-    <p class="body" style="color:var(--gray)">Salva uma cópia da planilha em <b>backups/</b> com a data e hora de agora.</p>
-    <div class="form-actions">
-      <button class="btn btn-primary" id="mBackup">Fazer backup</button>
-      <button class="btn btn-ghost" id="mLater">Agora não</button>
+<!-- tela de login (só aparece quando há servidor e não há sessão) -->
+<div class="login" id="login" hidden>
+  <form class="card login-card" id="loginForm" novalidate>
+    <span class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#232323"/><circle cx="32" cy="32" r="19" fill="none" stroke="#f05d32" stroke-width="5.5"/><path d="M32 21v11l8 5.5" fill="none" stroke="#f2efdd" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand-name">Time <b>Tracking</b></span></span>
+    <div class="eyebrow">Acesso restrito</div>
+    <h1 class="h3">Entrar</h1>
+    <div class="field">
+      <label class="label" for="lgLogin">Login</label>
+      <input class="input" id="lgLogin" name="username" autocomplete="username" inputmode="text" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required>
     </div>
-  </div>
+    <div class="field">
+      <label class="label" for="lgSenha">Senha</label>
+      <input class="input" type="password" id="lgSenha" name="password" autocomplete="current-password" enterkeyhint="go" required>
+    </div>
+    <p class="login-err" id="lgErro" role="alert" hidden></p>
+    <button class="btn btn-primary" type="submit" id="lgBtn">Entrar</button>
+  </form>
 </div>
 
 <script src="assets/vendor/xlsx.full.min.js"></script>

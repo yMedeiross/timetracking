@@ -2,30 +2,33 @@
 /* ================= UI ================= */
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function toast(msg, err) {
-  const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg;
-  document.body.append(t); setTimeout(() => t.remove(), err ? 7000 : 2600);
+// tipo: true = erro, 'aviso' = atenção (não bloqueia), vazio = confirmação
+function toast(msg, tipo) {
+  document.querySelectorAll('.toast').forEach(x => x.remove());
+  const t = document.createElement('div'); t.className = 'toast' + (tipo === true ? ' err' : tipo === 'aviso' ? ' warn' : ''); t.textContent = msg;
+  t.setAttribute('role', tipo ? 'alert' : 'status');
+  document.body.append(t); setTimeout(() => t.remove(), tipo ? 7000 : 2600);
 }
-function setStatus(kind) {
-  const s = $('#status');
-  if (kind === 'erro') { s.className = 'badge badge-danger badge-dot status'; s.textContent = 'Erro ao gravar'; return; }
-  if (dir) { s.className = 'badge badge-success status'; s.textContent = `Salvo em ${dir.name}/${FILE}`; }
-  else { s.className = 'badge badge-warning badge-dot status'; s.textContent = 'Só no navegador'; }
-  const c = $('#connect');
-  c.hidden = !!dir;
-  $('#connectMsg').innerHTML = fsOk
-    ? 'Escolha a pasta onde a planilha <b>horas.xlsx</b> e os backups ficarão salvos (ex.: a pasta HorasAdv no Drive). Até lá os dados ficam só neste navegador.'
-    : 'Este navegador não grava arquivos direto. Use <b>Chrome ou Edge</b>. Por enquanto os dados ficam no navegador e o botão Backup baixa a planilha.';
-  $('#btnConnect').hidden = !fsOk;
-  $('#connectSum').textContent = fsOk ? 'Os dados ainda estão só neste navegador' : 'Este navegador não grava arquivos direto';
+// selo da navbar: Salvo · Sincronizando… · Sem conexão · N pendente(s) · Demonstração
+function setStatus() {
+  const s = $('#status'), n = pendentes(), pend = n ? ` · ${n} pendente${n > 1 ? 's' : ''}` : '';
+  let cls = 'badge-success', txt = 'Salvo', dica = 'Tudo o que você lançou está guardado no servidor.';
+  if (modo === 'demo') { cls = 'badge-orange'; txt = 'Demonstração'; dica = 'Modo demonstração: os dados ficam só neste navegador.'; }
+  else if (sincronizando) { cls = 'badge-dot'; txt = 'Sincronizando…'; dica = 'Enviando e recebendo alterações.'; }
+  else if (erroSync === 'rede' || navigator.onLine === false) { cls = 'badge-warning badge-dot'; txt = 'Sem conexão' + pend; dica = 'Sem conexão com o servidor. Pode continuar lançando: o envio acontece sozinho quando a conexão voltar.'; }
+  else if (erroSync === 'servidor') { cls = 'badge-danger badge-dot'; txt = 'Erro ao sincronizar' + pend; dica = 'O servidor recusou o envio. As alterações continuam guardadas neste aparelho.'; }
+  else if (n) { cls = 'badge-dot'; txt = 'Sincronizando…'; dica = 'Enviando alterações.'; }
+  s.className = 'badge status ' + cls; s.textContent = txt; s.title = dica;
+  $('#btnLogout').hidden = modo !== 'servidor';
 }
 
-// --- abas
-document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
-  document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('active', x === b));
-  document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + b.dataset.tab));
+// --- abas (navbar no desktop, barra do rodapé no celular)
+function irPara(tab) {
+  document.querySelectorAll('[data-tab]').forEach(x => { const on = x.dataset.tab === tab; x.classList.toggle('active', on); x.setAttribute('aria-selected', String(on)); });
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + tab));
   render();
-});
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { const mudou = !b.classList.contains('active'); irPara(b.dataset.tab); if (mudou) window.scrollTo(0, 0); });
 
 // --- formulário
 const f = { data: $('#fData'), ini: $('#fIni'), fim: $('#fFim'), proc: $('#fProc'), ativ: $('#fAtiv') };
@@ -82,14 +85,19 @@ $('#form').onsubmit = ev => {
   if (!f.ativ.value.trim()) bad.push(f.ativ);
   Object.values(f).forEach(i => i.classList.toggle('invalid', bad.includes(i)));
   if (bad.length) { bad[0].focus(); toast(bad.includes(f.fim) && f.fim.value ? 'O fim precisa ser depois do início.' : 'Preencha os campos destacados.', true); return; }
-  const e = { id: editing || crypto.randomUUID(), data: f.data.value, inicio: f.ini.value, fim: f.fim.value,
-    horas: (toMin(f.fim.value) - toMin(f.ini.value)) / 60, processo: f.proc.value.trim(), atividade: f.ativ.value.trim(),
-    subiu: !!state.entries.find(x => x.id === editing)?.subiu };
+  const e = { id: editing || uid(), data: f.data.value, inicio: f.ini.value, fim: f.fim.value,
+    processo: f.proc.value.trim(), atividade: f.ativ.value.trim(), subiu: !!state.entries.find(x => x.id === editing)?.subiu };
+  e.horas = horasDe(e);
   const clash = state.entries.find(x => x.id !== e.id && x.data === e.data && toMin(x.inicio) < toMin(e.fim) && toMin(e.inicio) < toMin(x.fim));
   if (clash && !confirm(`Esse horário se sobrepõe a "${clash.atividade}" (${clash.inicio}–${clash.fim}). Salvar mesmo assim?`)) return;
-  state.entries = state.entries.filter(x => x.id !== e.id).concat(e);
-  toast(editing ? 'Atividade atualizada' : `Salvo: ${fmtH(e.horas)} · ${e.atividade}`);
-  persist(); resetForm(); f.proc.focus();
+  // processo que já tem lançamento neste dia: avisa (sem bloquear) para a pessoa conferir se não lançou em dobro
+  const ja = editing ? 0 : state.entries.filter(x => x.data === e.data && chaveProc(x.processo) && chaveProc(x.processo) === chaveProc(e.processo)).length;
+  salvarLancamento(e);
+  if (ja) toast(`Salvo, mas atenção: o processo ${e.processo} já tinha ${ja} lançamento${ja > 1 ? 's' : ''} em ${br(e.data).slice(0, 5)}. Confira se não foi lançado em dobro.`, 'aviso');
+  else toast(editing ? 'Atividade atualizada' : `Salvo: ${fmtH(e.horas)} · ${e.atividade}`);
+  if (!editing) viewDate = e.data;
+  persist(); resetForm();
+  if (!matchMedia('(max-width: 699.98px)').matches) f.proc.focus(); // no celular não reabre o teclado sozinho
 };
 
 // --- autocomplete de atividade (estilo busca)
@@ -128,35 +136,51 @@ f.ativ.onkeydown = e => {
 // --- lista
 $('#seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; listView = b.dataset.view;
   [...$('#seg').children].forEach(x => x.classList.toggle('on', x === b)); render(); };
-$('#tbody').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
+$('#lista').onclick = e => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
   const en = state.entries.find(x => x.id === b.dataset.id); if (!en) return;
-  if (b.dataset.act === 'subiu') { en.subiu = !en.subiu; persist(); return; }
+  if (b.dataset.act === 'subiu') { salvarLancamento({ ...en, subiu: !en.subiu }); persist(); return; }
   if (b.dataset.act === 'del') {
     if (!confirm(`Remover "${en.atividade}" de ${br(en.data)} (${en.inicio}–${en.fim})?`)) return;
-    state.entries = state.entries.filter(x => x.id !== en.id); if (editing === en.id) resetForm(); persist(); toast('Removido');
+    removerLancamento(en.id); if (editing === en.id) resetForm(); persist(); toast('Removido');
   } else {
     editing = en.id; f.data.value = en.data; f.ini.value = en.inicio; f.fim.value = en.fim; f.proc.value = en.processo; f.ativ.value = en.atividade;
     $('#formTitle').textContent = 'Editando atividade'; $('#btnSave').textContent = 'Salvar alterações'; $('#btnCancel').hidden = false;
-    updDur(); render(); f.ini.focus(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    updDur(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); f.ini.focus({ preventScroll: true });
   }
 };
 const ICON_EDIT = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 const ICON_DEL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>';
+const ICON_OK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
 
 let viewDate = todayIso(); // dia/mês mostrado na lista (independe do formulário)
 function renderList() {
-  const d = viewDate;
-  const rows = state.entries.filter(e => listView === 'dia' ? e.data === d : e.data.startsWith(d.slice(0, 7)))
+  const d = viewDate, dia = listView === 'dia';
+  const rows = state.entries.filter(e => dia ? e.data === d : e.data.startsWith(d.slice(0, 7)))
     .sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio));
   const tot = rows.reduce((s, e) => s + e.horas, 0);
-  $('#listTitle').innerHTML = (listView === 'dia' ? `Dia ${br(d).slice(0, 5)}` : `Mês ${br(d).slice(3)}`) + ` · ${fmtH(tot)} <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
-  $('#tbody').closest('table').classList.toggle('dia', listView === 'dia');
-  $('#tbody').innerHTML = rows.length ? rows.map(e => `<tr class="${e.id === editing ? 'editing' : ''}">
+  // processo repetido no mesmo dia (possível lançamento em dobro): linha em vermelho claro + selo
+  const rep = repetidos(state.entries);
+  const selo = n => { if (n < 2) return ''; const dica = `Este processo aparece ${n} vezes neste dia. Confira se não foi lançado em dobro.`;
+    return ` <span class="dup-tag" tabindex="0" role="note" aria-label="${dica}" data-tip="${dica}">${n}× no dia</span>`; };
+  const cls = (e, n) => [n >= 2 && 'dup', e.id === editing && 'editing'].filter(Boolean).join(' ');
+  const acoes = e => `<button class="btn btn-icon" data-act="edit" data-id="${e.id}" data-tip="Editar" aria-label="Editar">${ICON_EDIT}</button><button class="btn btn-icon" data-act="del" data-id="${e.id}" data-tip="Remover" aria-label="Remover">${ICON_DEL}</button>`;
+  const vazio = `Nenhum lançamento ${dia ? 'neste dia' : 'neste mês'}.`;
+  $('#listTitle').innerHTML = (dia ? `Dia ${br(d).slice(0, 5)}` : `Mês ${br(d).slice(3)}`) + ` · ${fmtH(tot)} <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
+  $('#lista').classList.toggle('dia', dia);
+  // desktop: tabela
+  $('#tbody').innerHTML = rows.length ? rows.map(e => { const n = vezesNoDia(rep, e); return `<tr class="${cls(e, n)}">
       <td class="c-data">${br(e.data).slice(0, 5)}</td><td class="hora">${e.inicio}–${e.fim}</td><td class="num">${fmtH(e.horas)}</td>
-      <td class="proc">${esc(e.processo)}</td><td>${esc(e.atividade)}</td>
-      <td class="sub"><button class="subiu${e.subiu ? ' on' : ''}" data-act="subiu" data-id="${e.id}" aria-pressed="${!!e.subiu}" aria-label="Subiu no sistema: ${e.subiu ? 'sim' : 'não'}" data-tip="${e.subiu ? 'Subiu' : 'Ainda não subiu'}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></button></td>
-      <td class="act"><button class="btn btn-icon" data-act="edit" data-id="${e.id}" data-tip="Editar" aria-label="Editar">${ICON_EDIT}</button><button class="btn btn-icon" data-act="del" data-id="${e.id}" data-tip="Remover" aria-label="Remover">${ICON_DEL}</button></td></tr>`).join('')
-    : `<tr><td colspan="7" class="empty">Nenhum lançamento ${listView === 'dia' ? 'neste dia' : 'neste mês'}.</td></tr>`;
+      <td class="proc">${esc(e.processo)}${selo(n)}</td><td>${esc(e.atividade)}</td>
+      <td class="sub"><button class="subiu${e.subiu ? ' on' : ''}" data-act="subiu" data-id="${e.id}" aria-pressed="${!!e.subiu}" aria-label="Subiu no sistema: ${e.subiu ? 'sim' : 'não'}" data-tip="${e.subiu ? 'Subiu' : 'Ainda não subiu'}">${ICON_OK}</button></td>
+      <td class="act">${acoes(e)}</td></tr>`; }).join('')
+    : `<tr><td colspan="7" class="empty">${vazio}</td></tr>`;
+  // celular: cartões
+  $('#cards').innerHTML = rows.length ? rows.map(e => { const n = vezesNoDia(rep, e); return `<li class="lanc ${cls(e, n)}">
+      <div class="lanc-top"><span class="lanc-hora"><span class="c-data">${br(e.data).slice(0, 5)} · </span>${e.inicio}–${e.fim}</span><b class="lanc-h">${fmtH(e.horas)}</b></div>
+      <div class="lanc-proc">${esc(e.processo)}${selo(n)}</div>
+      <div class="lanc-ativ">${esc(e.atividade)}</div>
+      <div class="lanc-acts"><button class="subiu-pill${e.subiu ? ' on' : ''}" data-act="subiu" data-id="${e.id}" aria-pressed="${!!e.subiu}" aria-label="Subiu no sistema: ${e.subiu ? 'sim' : 'não'}">${ICON_OK}<span>${e.subiu ? 'Subiu' : 'Não subiu'}</span></button><span class="grow"></span>${acoes(e)}</div></li>`; }).join('')
+    : `<li class="empty">${vazio}</li>`;
   $('#procList').innerHTML = [...new Set(state.entries.map(e => e.processo))].map(p => `<option value="${esc(p)}">`).join('');
 }

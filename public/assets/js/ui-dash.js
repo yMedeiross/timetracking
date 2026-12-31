@@ -82,11 +82,10 @@ dMes.onchange = () => { const h = todayIso(); weekStart = segunda(h.startsWith(d
 $('#btnFolga').onclick = () => {
   const d = $('#folData').value; if (!d) { $('#folData').classList.add('invalid'); return; }
   $('#folData').classList.remove('invalid');
-  state.folgas = state.folgas.filter(x => x.data !== d).concat({ data: d, motivo: $('#folMotivo').value.trim() });
+  salvarFolga(d, $('#folMotivo').value.trim());
   $('#folMotivo').value = ''; dMes.value = d.slice(0, 7); persist(); toast('Folga adicionada — meta redistribuída');
 };
-$('#folgas').onclick = e => { const b = e.target.closest('[data-fol]'); if (!b) return;
-  state.folgas = state.folgas.filter(x => x.data !== b.dataset.fol); persist(); };
+$('#folgas').onclick = e => { const b = e.target.closest('[data-fol]'); if (!b) return; removerFolga(b.dataset.fol); persist(); };
 
 $('#btnCsv').onclick = () => {
   const ym = dMes.value, q = v => `"${String(v).replace(/"/g, '""')}"`;
@@ -104,4 +103,6 @@ function render() {
   $('#mMes').textContent = `${fmtH(k.feito)} / ${state.config.meta}h`;
   $('#mNec').textContent = k.meta.porDia === null ? '—' : fmtH(k.meta.porDia);
   if ($('#page-dash').classList.contains('active')) renderDash();
+  const un = $('#userName'), nome = state.config.nome || '';
+  if (document.activeElement !== un && un.textContent !== nome) un.textContent = nome;
 }
