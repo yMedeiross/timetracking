@@ -37,3 +37,10 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 .claude/settings.local.json
+
+# Config real da instância
+public/api/config.php
+*.sqlite
+
+# Material de referência local (projeto antigo, marca de terceiros)
+_uteis/

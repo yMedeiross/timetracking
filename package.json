@@ -1,0 +1,9 @@
+{
+  "name": "timetracking",
+  "private": true,
+  "description": "Controle de horas por atividade, com metas mensais e dashboard",
+  "scripts": {
+    "test": "node --test",
+    "dev": "python -m http.server 8080 --directory public"
+  }
+}
