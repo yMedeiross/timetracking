@@ -1,8 +1,11 @@
 <div align="center">
 
-<img src="public/favicon.svg" alt="Ícone do Time Tracking" width="96">
-
-<h1>Time Tracking</h1>
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-fundo-escuro.svg">
+    <img src="docs/images/logo-fundo-claro.svg" alt="Time Tracking" width="420">
+  </picture>
+</h1>
 
 <p><b>Controle de horas para profissionais PJ, com metas mensais, dashboard e sincronização entre aparelhos.</b><br>
 Projeto full stack em PHP, MySQL e JavaScript puro, da interface à publicação em cPanel.</p>
