@@ -38,7 +38,7 @@ Trechos usados em vários itens:
 1. **M**: existe uma barra de abas fixa no rodapé com Lançar e Dashboard. `(e=>getComputedStyle(e).position+' '+Math.round(innerHeight-e.getBoundingClientRect().bottom))(document.querySelector('[role=tablist]'))` → `fixed 0` (ou `sticky 0`).
 2. **M**: a barra continua no lugar ao rolar a página até o fim e ao abrir o teclado virtual não cobre o campo em foco.
 3. **M**: tocar em cada aba troca a página e marca a aba ativa. `document.querySelectorAll('[role=tab][aria-selected=true], [role=tab].active').length` → `1`.
-4. **M**: Salvar Arquivos, Usar Arquivo, Juntar planilhas (e Sair, se houver) ficam num menu de ações, não soltos na barra. O menu abre com um toque, fecha tocando fora e com Esc, e cada item responde.
+4. **M**: Salvar Arquivos, Juntar planilhas (e Sair, se houver) ficam num menu de ações, não soltos na barra. O menu abre com um toque, fecha tocando fora e com Esc, e cada item responde.
 5. **M**: com o menu aberto, **[A]** → `true` e o menu cabe inteiro na tela.
 6. **T** e **D**: as abas e os botões de ação aparecem na barra superior, sem barra inferior. Em **T**, nada da barra superior quebra em duas linhas nem é cortado.
 7. Recarregar a página mantém os dados e não deixa a navegação num estado quebrado (menu aberto, duas abas ativas).
@@ -116,10 +116,10 @@ Regra: um processo é repetido quando aparece 2 ou mais vezes **no mesmo dia**. 
 ## 9. Arquivos e modo demonstração
 
 1. Salvar Arquivos: baixa um `.xlsx` com todos os lançamentos, folgas e configuração. Abra o arquivo e confira a contagem de linhas.
-2. Usar Arquivo: escolha a planilha salva. O sistema avisa que vai trocar os dados atuais, pede confirmação e depois mostra exatamente os dados da planilha.
+2. Não existe "Usar Arquivo" nem outra ação que troque ou apague o histórico inteiro.
 3. Juntar planilhas: escolha uma planilha com parte dos lançamentos repetidos. Os novos entram, os de ID repetido não duplicam, e o aviso informa quantos entraram.
 4. Arquivo errado (um `.txt` renomeado, uma planilha sem as colunas): aparece mensagem de erro e os dados atuais não mudam.
-5. Exportar CSV (aba Dashboard): baixa o CSV do mês escolhido; acentos corretos ao abrir no Excel; o número do processo não vira notação científica.
+5. Baixar Planilha (aba Dashboard): baixa `horas_AAAA-MM.xlsx` só com o mês escolhido; abre no Excel com acentos certos e o número do processo inteiro.
 6. Em **M**, os três comandos de arquivo são alcançáveis pelo menu de ações e o seletor de arquivo do aparelho abre.
 7. Modo demonstração: abra o sistema servido sem PHP (`npm run dev`). `fetch('api/session').then(r=>r.status+' '+r.headers.get('content-type'))` → `404` com conteúdo que não é JSON.
 8. No modo demonstração: não aparece tela de login, aparecem dados de exemplo, o selo de status indica demonstração (ou dados só neste aparelho) e nada tenta sincronizar. Depois de usar, a aba Rede do navegador não mostra nenhum `POST api/sync`.
@@ -132,7 +132,7 @@ Regra: um processo é repetido quando aparece 2 ou mais vezes **no mesmo dia**. 
 2. A tela de login cabe em **M** sem rolagem lateral (**[A]** → `true`), os campos têm `autocomplete` (`username` e `current-password`) e o teclado não cobre o botão Entrar.
 3. Login errado: mensagem clara, sem dizer se o erro foi no login ou na senha; o campo de senha é limpo.
 4. Depois de 5 erros seguidos, aparece o aviso de muitas tentativas (resposta 429), não um erro genérico. Faça este item por último ou reinicie o servidor de desenvolvimento depois.
-5. Login certo: entra, mostra o nome na saudação e o selo de status indica sincronizado.
+5. Login certo: entra, abre a tela Lançar (sem saudação) e o selo de status indica sincronizado.
 6. Recarregar a página mantém a sessão. Sair volta à tela de login, e o botão Voltar do navegador não mostra os dados.
 7. Selo de status: visível nas três larguras (em **M**, na barra superior ou junto do título, sem ser cortado), com texto além da cor. `(e=>e.offsetParent!==null&&e.textContent.trim().length>0)(document.querySelector('#status'))` → `true`.
 8. Offline: desligue a rede (DevTools → Rede → Offline). `navigator.onLine` → `false`. O selo muda para offline.

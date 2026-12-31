@@ -8,14 +8,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Time Tracking</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="assets/css/tokens.css">
-<link rel="stylesheet" href="assets/css/app.css">
+<link rel="icon" href="favicon.ico?v=0a5d4ae38d" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=c83ebb5794">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=00c2296f26">
+<link rel="manifest" href="manifest.webmanifest?v=12325f2262">
+<link rel="stylesheet" href="assets/css/tokens.css?v=0c856d9101">
+<link rel="stylesheet" href="assets/css/app.css?v=aed5efcc5a">
 </head>
 <body class="boot">
 <nav class="navbar">
-  <span class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#232323"/><circle cx="32" cy="32" r="19" fill="none" stroke="#f05d32" stroke-width="5.5"/><path d="M32 21v11l8 5.5" fill="none" stroke="#f2efdd" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand-name">Time <b>Tracking</b></span></span>
+  <span class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="8 8 48 48"><path d="M50.81 30.29A19.5 19.5 0 1 1 36.22 14.08" fill="none" stroke="#f05d32" stroke-width="6.5" stroke-linecap="round"/><path d="M22.5 32.5l8 8L50 18" fill="none" stroke="#f2efdd" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand-name">Time <b>Tracking</b></span></span>
   <div class="tabs" role="tablist" aria-label="Seções">
     <button class="nav-link active" data-tab="lancar" role="tab" aria-selected="true">Lançar</button>
     <button class="nav-link" data-tab="dash" role="tab" aria-selected="false">Dashboard</button>
@@ -39,14 +41,12 @@
 
 <div class="bg-aurora"></div>
 <main class="wrap">
-  <h1 class="h1 hello reveal">Olá, <span class="user-name" id="userName" contenteditable="true" spellcheck="false" role="textbox" aria-label="Seu nome (clique para editar)" data-ph="como quer ser chamado?"></span><span class="bang">!</span></h1>
-
   <!-- ============ LANÇAR ============ -->
   <section class="page active" id="page-lancar">
     <div class="hero-strip reveal">
       <div>
         <div class="eyebrow">Registro de atividades</div>
-        <div class="display">Lançar <span class="outline-orange">horas</span></div>
+        <h1 class="display">Lançar <span class="outline-orange">horas</span></h1>
       </div>
       <div class="mini-kpis">
         <div class="mini"><span class="caption">Hoje</span><b id="mHoje">0h</b></div>
@@ -55,7 +55,7 @@
       </div>
     </div>
 
-    <div class="grid2">
+    <div class="grid2 lancar">
       <form class="card reveal d1" id="form" autocomplete="off" novalidate>
         <div class="h4" id="formTitle" style="margin:0 0 16px">Nova atividade</div>
         <div class="field">
@@ -98,24 +98,26 @@
         </div>
       </form>
 
-      <div class="card reveal d2">
+      <div class="card reveal d2 lista-card" id="listaCard">
         <div class="list-head">
           <div class="pick-wrap">
             <button type="button" class="h4 pick" id="listTitle" aria-label="Escolher dia ou mês para ver">Lançamentos</button>
             <input type="date" id="pickDay" class="sr-picker" tabindex="-1" aria-hidden="true">
-            <input type="month" id="pickMonth" class="sr-picker" tabindex="-1" aria-hidden="true">
           </div>
           <div class="seg" id="seg">
             <button type="button" class="on" data-view="dia">Dia</button>
             <button type="button" data-view="mes">Mês</button>
           </div>
+          <button type="button" class="btn btn-ghost btn-expandir" id="btnExpandir" aria-expanded="false" aria-controls="listaCard"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span>Expandir</span></button>
         </div>
+        <button type="button" class="identicos" id="btnIdenticos" hidden></button>
         <div id="lista" class="dia">
           <div class="table-scroll"><table>
             <thead><tr><th class="c-data">Data</th><th>Horário</th><th>Horas</th><th>Processo</th><th>Atividade</th><th title="Já lançou na ferramenta do escritório?">Subiu</th><th><span class="sr-only">Ações</span></th></tr></thead>
             <tbody id="tbody"></tbody>
           </table></div>
           <ul class="cards" id="cards"></ul>
+          <button type="button" class="btn btn-ghost ver-todos" id="btnVerTodos" hidden></button>
         </div>
       </div>
     </div>
@@ -126,11 +128,11 @@
     <div class="hero-strip reveal">
       <div>
         <div class="eyebrow">Acompanhamento mensal</div>
-        <div class="display">Dash<span class="outline-orange">board</span></div>
+        <h1 class="display">Dash<span class="outline-orange">board</span></h1>
       </div>
       <div class="dash-ctl">
-        <div class="dash-mes"><label class="label" for="dMes">Mês</label><input class="input" type="month" id="dMes"></div>
-        <button class="btn btn-dark" id="btnCsv">Exportar CSV</button>
+        <div class="dash-mes"><button type="button" class="btn btn-ghost btn-mes" id="btnMes"><span id="mesTxt"></span><svg class="chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><input type="hidden" id="dMes"></div>
+        <button type="button" class="btn btn-dark btn-planilha" id="btnPlanilha" title="Baixa a planilha do Excel com os lançamentos deste mês">Baixar Planilha</button>
       </div>
     </div>
 
@@ -178,15 +180,24 @@
   <div class="h4" id="juntarTitulo">Juntar planilha</div>
   <p class="caption" id="juntarNome"></p>
   <ul class="resumo" id="juntarResumo"></ul>
+  <label class="login-check" id="juntarIdenticosBox" hidden><input type="checkbox" id="juntarIdenticos"> <span id="juntarIdenticosTxt"></span></label>
   <label class="login-check" id="juntarApagadosBox" hidden><input type="checkbox" id="juntarApagados"> <span id="juntarApagadosTxt"></span></label>
   <p class="caption">Nada do que já está no sistema é apagado.</p>
   <div class="form-actions"><button class="btn btn-primary" type="button" id="juntarOk">Juntar</button><button class="btn btn-ghost" type="button" id="juntarCancelar">Cancelar</button></div>
 </dialog>
 
+<!-- lançamentos idênticos já gravados -->
+<dialog class="card caixa" id="identicosBox" aria-labelledby="identicosTitulo">
+  <div class="h4" id="identicosTitulo">Lançamentos idênticos</div>
+  <p class="caption">Mesma data, horário, processo e atividade. Nada é removido sozinho: você escolhe.</p>
+  <div id="identicosLista"></div>
+  <div class="form-actions"><button class="btn btn-ghost" type="button" id="identicosFechar">Fechar</button></div>
+</dialog>
+
 <!-- tela de login (só aparece quando há servidor e não há sessão) -->
 <div class="login" id="login" hidden>
   <form class="card login-card" id="loginForm" novalidate>
-    <span class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#232323"/><circle cx="32" cy="32" r="19" fill="none" stroke="#f05d32" stroke-width="5.5"/><path d="M32 21v11l8 5.5" fill="none" stroke="#f2efdd" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand-name">Time <b>Tracking</b></span></span>
+    <span class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="8 8 48 48"><path d="M50.81 30.29A19.5 19.5 0 1 1 36.22 14.08" fill="none" stroke="#f05d32" stroke-width="6.5" stroke-linecap="round"/><path d="M22.5 32.5l8 8L50 18" fill="none" stroke="#232323" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand-name">Time <b>Tracking</b></span></span>
     <div class="eyebrow">Acesso restrito</div>
     <h1 class="h3">Entrar</h1>
     <div class="field">
@@ -243,13 +254,13 @@
   </div>
 </div>
 
-<script src="assets/vendor/xlsx.full.min.js"></script>
-<script src="assets/vendor/qrcode.js"></script>
-<script src="assets/js/core.js"></script>
-<script src="assets/js/store.js"></script>
-<script src="assets/js/ui-lancar.js"></script>
-<script src="assets/js/ui-dash.js"></script>
-<script src="assets/js/planilha.js"></script>
-<script src="assets/js/main.js"></script>
+<script src="assets/vendor/xlsx.full.min.js?v=cc015130aa"></script>
+<script src="assets/vendor/qrcode.js?v=79ec86f828"></script>
+<script src="assets/js/core.js?v=4d3ab45687"></script>
+<script src="assets/js/store.js?v=f9e18d666e"></script>
+<script src="assets/js/ui-lancar.js?v=219c992f9e"></script>
+<script src="assets/js/ui-dash.js?v=5e373cb69d"></script>
+<script src="assets/js/planilha.js?v=1bbd1cdbf7"></script>
+<script src="assets/js/main.js?v=fcdbdbdf6f"></script>
 </body>
 </html>

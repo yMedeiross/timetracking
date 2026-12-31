@@ -5,7 +5,11 @@ Tudo roda com o Node, sem dependências (testado com o Node 26; precisa de `fetc
 | Arquivo | O que cobre | Precisa de |
 |---|---|---|
 | `core.test.mjs` | funções puras de `public/assets/js/core.js`: feriados, dias úteis, datas, KPIs, `fmtH`, `parseDur` | nada |
-| `repetidos.test.mjs` | `chaveProc` e `repetidos` (processo lançado 2 ou mais vezes no mesmo dia) | as duas funções em `core.js`; sem elas, fica pulada |
+| `repetidos.test.mjs` | `chaveProc` e `repetidos`: o mesmo processo 2 ou mais vezes no dia e no mês | as funções em `core.js`; sem elas, fica pulada |
+| `juntar.test.mjs` | ler, comparar e juntar planilhas sem duplicar nem apagar; fila de duas abas | nada |
+| `arquivos.test.mjs` | versão dos arquivos na URL, ícones e manifesto | nada |
+| `backup.test.mjs` | `scripts/apps-script/Backup.gs` com imitações dos serviços do Google | nada |
+| `interface.test.mjs` | a tela de verdade, comparada com o banco: gravação, falta de rede, reenvio, duas abas, dois aparelhos, idênticos, telas e planilha | PHP (como `seguranca`) e Chrome ou Edge (ou `TT_NAVEGADOR`) |
 | `api.test.mjs` | a API HTTP, conforme `docs/api.md` | servidor no ar com banco vazio e as variáveis abaixo; sem `TT_API`, fica pulada |
 | `seguranca.test.mjs` | 2FA, sessão, cookies, limites de tentativa, IP atrás da Cloudflare, cabeçalhos, CSV, bibliotecas | PHP no PATH (ou `TT_PHP`) com openssl, mbstring e pdo_sqlite; sobe o próprio servidor. Sem isso, os testes de servidor ficam pulados |
 | `roteiro-mobile.md` | roteiro de verificação no navegador em 375, 768 e 1280 px | navegador |
@@ -18,6 +22,14 @@ node --test tests/core.test.mjs        # um arquivo só
 ```
 
 Teste marcado como `todo` é um defeito conhecido de `core.js`, registrado e ainda não corrigido: aparece no resumo, mas não derruba a execução.
+
+## Com MySQL de verdade
+
+`interface.test.mjs` e `seguranca.test.mjs` usam SQLite. Para usar um MySQL local de teste, crie um banco com "teste" no nome, aplique `database/schema.sql` e informe `TT_MYSQL`. **As tabelas são esvaziadas a cada execução.** Rode um arquivo por vez em cada banco.
+
+```bash
+TT_MYSQL='{"host":"127.0.0.1","porta":3306,"banco":"tt_teste","usuario":"...","senha":"..."}' node --test tests/interface.test.mjs
+```
 
 ## Testes da API
 

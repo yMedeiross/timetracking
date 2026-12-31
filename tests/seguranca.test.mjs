@@ -14,7 +14,7 @@ import { totp, passoAtual } from './totp.mjs';
 import { Servidor, PHP, EXT, skip, SETUP, EXPORT, SENHA } from './servidor.mjs';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const { csvTexto, semServidor } = createRequire(import.meta.url)('../public/assets/js/core.js');
+const { semServidor } = createRequire(import.meta.url)('../public/assets/js/core.js');
 
 const nega = (r, s, erro) => { assert.equal(r.s, s, r.t); assert.equal(r.j?.erro, erro, r.t); };
 const SYNC = { since: 0, entries: [], folgas: [], config: null };
@@ -246,12 +246,7 @@ describe('IP atrás da Cloudflare', { skip, concurrency: false }, () => {
 });
 
 describe('interface e arquivos', () => {
-  test('CSV não leva fórmula para o Excel', () => {
-    for (const v of ['=1+1', '+1', '-1', '@SUM(A1)', '\t=1', ' =HYPERLINK("x")']) assert.ok(csvTexto(v).startsWith(`"'`), v);
-    assert.equal(csvTexto('0001234-56.2026.8.26.0100'), '"0001234-56.2026.8.26.0100"');
-    assert.equal(csvTexto('a "b"; c'), '"a ""b""; c"');
-  });
-  test('CSV do backup usa a mesma regra', { skip }, () => {
+  test('CSV do e-mail de backup não leva fórmula para o Excel', { skip }, () => {
     const r = spawnSync(PHP, [...EXT, '-r', 'define("TT_API",1);require $argv[1];echo exp_csv([["data"=>"2026-12-01","inicio"=>"09:00","fim"=>"10:00","horas"=>1,"processo"=>"=cmd|x","atividade"=>"0001-2","subiu"=>true]]);', join(RAIZ, 'public/api/lib/exportar.php')], { encoding: 'utf8' });
     assert.ok(r.stdout.includes(`"'=cmd|x";"0001-2"`), r.stdout + r.stderr);
   });

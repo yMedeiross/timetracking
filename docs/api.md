@@ -108,7 +108,9 @@ Resposta `200`:
 
 O cliente aplica a resposta por cima do estado local (por `id` / `data`) e descarta os `deleted`. Como a resposta inclui os registros que ele acabou de mandar, serve de confirmação: só então a fila local é esvaziada.
 
-"Usar Arquivo" (trocar tudo por uma planilha) é um `sync` com os lançamentos atuais marcados `deleted` mais os importados.
+"Juntar planilhas" é um `sync` só com os lançamentos novos, os que têm versão mais recente na planilha e os que a pessoa pediu para trazer de volta. Nenhuma ação da interface remove o histórico inteiro: a única remoção é a de um registro por vez.
+
+Planilha `.xlsx`: a coluna `ID` é o `id` e `Versão` é o `updatedAt`. Linha sem ID recebe um id calculado do conteúdo, então a mesma linha tem sempre o mesmo id.
 
 ### `GET api/export`
 Para os backups. Não usa sessão: exige o cabeçalho `X-Export-Token` igual ao `export_token` do `config.php`.
@@ -120,7 +122,7 @@ Para os backups. Não usa sessão: exige o cabeçalho `X-Export-Token` igual ao 
   "usuarios": [
     { "login": "maria",
       "config": { "minimo": 120, "meta": 140, "nome": "Maria" },
-      "entries": [ { "id": "…", "data": "…", "inicio": "…", "fim": "…", "horas": 1.5, "processo": "…", "atividade": "…", "subiu": false } ],
+      "entries": [ { "id": "…", "data": "…", "inicio": "…", "fim": "…", "horas": 1.5, "processo": "…", "atividade": "…", "subiu": false, "updatedAt": 1798679470481 } ],
       "folgas": [ { "data": "…", "motivo": "…" } ] }
   ]
 }
@@ -144,10 +146,16 @@ Corpo: `{ "token": "<setup_token do config.php>", "login": "…", "senha": "…"
 - **Validação** (`400 invalido`): data inexistente no calendário, hora fora de `00:00`–`23:59`, campo obrigatório ausente, tipo errado, `processo` ou `atividade` só com espaços, `motivo` acima de 200, `nome` acima de 40, `minimo`/`meta` fora de 1–744. `entries`, `folgas` e `config` podem ser omitidos do corpo.
 - **Precedência**: cabeçalho ausente (`403`) antes de sessão (`401`). Rota inexistente: `404` `rota`. Método errado: `405` `metodo`. `logout` sem sessão: `204`.
 - **Setup**: `201` `{ "ok": true }`, sem criar sessão. `login` em `[a-z0-9._-]{3,40}`. Senha curta: `400 invalido`.
-- **Export**: `folgas` por data, `usuarios` por login, `horas` com 2 casas, sem `updatedAt`.
+- **Export**: `folgas` por data, `usuarios` por login, `horas` com 2 casas, `updatedAt` em cada lançamento.
 
 ## Fora da web
 
 - `php public/api/cron.php` — só linha de comando (cron do cPanel). Grava o snapshot diário e envia o e-mail com CSV e JSON.
 - Desenvolvimento local: `php -S localhost:8080 scripts/dev-router.php`, servindo `public/` e encaminhando `api/*` para `public/api/index.php`, com SQLite.
 - Em produção, `public/api/.htaccess` encaminha `api/*` para `index.php` e bloqueia acesso direto a `config.php` e `lib/`.
+
+## Lançamentos duplicados
+
+- A chave no banco é `(user_id, id)`: reenviar o mesmo lançamento nunca cria outra linha.
+- A tela avisa antes de salvar um lançamento idêntico (mesma data, horário, processo e atividade), mostra os que já existem e só remove o que a pessoa escolher.
+- `database/conferir-identicos.sql` lista os idênticos direto no banco. É uma consulta só de leitura.

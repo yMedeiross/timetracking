@@ -1,14 +1,4 @@
 'use strict';
-/* ================= Nome da saudação ================= */
-// o navegador não enxerga o nome da máquina; o nome é digitado uma vez, fica na config e sincroniza com o servidor
-const userName = $('#userName');
-userName.onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); userName.blur(); } };
-userName.onpaste = e => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s+/g, ' ')); };
-userName.onblur = () => {
-  const n = userName.textContent.replace(/\s+/g, ' ').trim().slice(0, 40); userName.textContent = n;
-  if (n !== (state.config.nome || '')) { salvarConfig({ nome: n }); persist(); }
-};
-
 /* ================= Marca (white label) ================= */
 // nomeApp e atividades vêm da sessão do servidor; sem servidor valem os padrões do código
 function aplicarInstancia(inst) {
@@ -34,7 +24,6 @@ const loginBox = $('#login'), lgErro = $('#lgErro');
 function abrirApp() {
   loginBox.hidden = true; document.body.classList.remove('boot', 'locked');
   if (!f.data.value) f.data.value = todayIso();
-  if (!dMes.value) dMes.value = todayIso().slice(0, 7);
   setStatus(); resetForm();
 }
 const passos = { senha: $('#loginForm'), codigo: $('#codForm'), recuperacao: $('#recBox') };
@@ -140,5 +129,5 @@ $('#recGuardei').onchange = e => { $('#recBtn').disabled = !e.target.checked; };
 $('#recBtn').onclick = () => { const s = sessaoNova; if (s) abrirSessao(s); };
 
 /* ================= Início ================= */
-f.data.value = todayIso(); dMes.value = todayIso().slice(0, 7);
+f.data.value = todayIso(); mudarMes(todayIso().slice(0, 7));
 iniciar();

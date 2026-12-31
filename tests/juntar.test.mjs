@@ -23,14 +23,14 @@ function aparelho() {
     run, get entries() { return JSON.parse(run('JSON.stringify(state.entries)')); }, get fila() { return JSON.parse(run('JSON.stringify(fila)')); },
     salvar: e => { ctx.x = JSON.stringify(e); run('salvarLancamento(JSON.parse(x))'); }, apagar: id => { ctx.x = id; run('removerLancamento(x)'); },
     baixar: () => run('toWorkbook(state)'),
-    juntar: (buf, trazer = false) => { ctx.bytes = [...new Uint8Array(buf)]; run("buf = new Uint8Array(bytes).buffer"); ctx.trazer = trazer; return JSON.parse(run('(() => { const i = fromWorkbook(buf), p = planejarJuncao(state, i); aplicarJuncao(p, trazer); return JSON.stringify({ novos: p.novos.length, atualizados: p.atualizados.length, iguais: p.iguais, mantidos: p.mantidos, apagados: p.apagados.length, folgas: p.folgas.length, ignorados: i.ignorados }); })()')); },
+    juntar: (buf, trazer = false, identicos = false) => { ctx.bytes = [...new Uint8Array(buf)]; run("buf = new Uint8Array(bytes).buffer"); ctx.trazer = trazer; ctx.identicos = identicos; return JSON.parse(run('(() => { const i = fromWorkbook(buf), p = planejarJuncao(state, i); aplicarJuncao(p, trazer, identicos); return JSON.stringify({ novos: p.novos.length, atualizados: p.atualizados.length, iguais: p.iguais, mantidos: p.mantidos, identicos: p.identicos.length, apagados: p.apagados.length, folgas: p.folgas.length, ignorados: i.ignorados }); })()')); },
     planilha: (linhas, aba = 'Lancamentos') => { ctx.x = JSON.stringify(linhas); ctx.aba = aba; return run("(() => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(JSON.parse(x)), aba); return XLSX.write(wb, { type: 'array', bookType: 'xlsx' }); })()"); },
   };
   return ap;
 }
 const L = (id, o = {}) => ({ id, data: '2026-12-01', inicio: '09:00', fim: '10:00', processo: '0000101-11.2026', atividade: 'Peticionamento', subiu: false, ...o });
 const P = (o = {}) => ({ Data: '01/12/2026', 'Início': '09:00', Fim: '10:00', Processo: '0000101-11.2026', Atividade: 'Peticionamento', Subiu: 'Não', ...o });
-const zero = { novos: 0, atualizados: 0, iguais: 0, mantidos: 0, apagados: 0, folgas: 0, ignorados: 0 };
+const zero = { novos: 0, atualizados: 0, iguais: 0, mantidos: 0, identicos: 0, apagados: 0, folgas: 0, ignorados: 0 };
 
 describe('Juntar planilhas', () => {
   test('cada lançamento novo recebe um id único', () => {
@@ -91,12 +91,30 @@ describe('Juntar planilhas', () => {
 
   test('linha sem ID igual a um lançamento digitado no sistema não duplica (acento, caixa e pontuação não importam)', () => {
     const a = aparelho(); a.salvar(L('aaaaaaaa-1', { atividade: 'Análise dos autos' }));
-    assert.deepEqual(a.juntar(a.planilha([P({ Processo: '0000101 11 2026', Atividade: 'ANALISE  dos autos' })])), { ...zero, iguais: 1 });
+    assert.deepEqual(a.juntar(a.planilha([P({ Processo: '0000101 11 2026', Atividade: 'ANALISE  dos autos' })])), { ...zero, identicos: 1 });
+    assert.equal(a.entries.length, 1);
   });
 
   test('ID repetido na mesma planilha (linha copiada): a cópia igual sai, a diferente entra', () => {
     const a = aparelho(), x = a.planilha([P({ ID: 'aaaaaaaa-1' }), P({ ID: 'aaaaaaaa-1' }), P({ ID: 'aaaaaaaa-1', Data: '05/12/2026' })]);
     assert.deepEqual(a.juntar(x), { ...zero, novos: 2, iguais: 1 }); assert.deepEqual(a.juntar(x), { ...zero, iguais: 3 });
+  });
+
+  test('idêntico com outro ID: não entra sozinho; entra se a pessoa pedir', () => {
+    const a = aparelho(); a.salvar(L('aaaaaaaa-1')); const x = a.planilha([P({ ID: 'bbbbbbbb-1' })]);
+    assert.deepEqual(a.juntar(x), { ...zero, identicos: 1 }); assert.equal(a.entries.length, 1);
+    a.juntar(x, false, true); assert.equal(a.entries.length, 2); assert.equal(a.run('gruposIdenticos(state.entries).length'), 1);
+  });
+
+  test('sem versão conhecida, o que entra perde para o que o servidor já tiver', () => {
+    const a = aparelho(); a.juntar(a.planilha([P()])); assert.equal(Object.values(a.fila.entries)[0].updatedAt, 1);
+    a.salvar({ ...a.entries[0], atividade: 'x' }); assert.ok(a.entries[0].updatedAt > 1e12, 'a edição seguinte vale normalmente');
+  });
+
+  test('duas abas: a fila de uma não apaga a da outra, e o que já foi enviado não volta', () => {
+    const a = aparelho();
+    const r = JSON.parse(a.run(`JSON.stringify(unirFilas({ entries: { x: { id: 'x', updatedAt: 5 } }, folgas: {}, config: null }, { entries: { x: { id: 'x', updatedAt: 3 }, y: { id: 'y', updatedAt: 4 }, z: { id: 'z', updatedAt: 9 } }, folgas: {}, config: null }, { entriesz: 9 }))`));
+    assert.deepEqual(Object.keys(r.fila.entries), ['x', 'y']); assert.equal(r.fila.entries.x.updatedAt, 5); assert.deepEqual(r.veio.entries.map(e => e.id), ['y']);
   });
 
   test('dois lançamentos idênticos com ids próprios são fiéis na ida e volta', () => {

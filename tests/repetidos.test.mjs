@@ -1,4 +1,5 @@
 // Processo repetido: o mesmo processo lançado 2 ou mais vezes NO MESMO DIA.
+// Também a contagem no mês (vezesNoMes).
 // As funções chaveProc e repetidos são acrescentadas a core.js pela interface;
 // enquanto não existirem, esta suíte fica pulada (não falha).
 import { test, describe } from 'node:test';
@@ -148,5 +149,20 @@ describe('repetidos', { skip }, () => {
     const r = repetidos(lista);
     const destacados = lista.filter(e => qtd(r, e.data, e.processo) >= 2).map(e => e.id);
     assert.deepEqual(destacados, [lista[0].id, lista[1].id]);
+  });
+});
+
+describe('repetido no mês', () => {
+  const { vezesNoMes, vezesNoDia } = core;
+  test('conta o mês do lançamento, com o número em qualquer grafia', () => {
+    const es = [lanc('2026-12-01', '0001-23'), lanc('2026-12-09', '000123'), lanc('2026-12-09', '0001.23'), lanc('2026-11-30', '0001-23'), lanc('2025-12-01', '0001-23'), lanc('2026-12-02', 'outro')];
+    const mes = repetidos(es, 'mes'), dia = repetidos(es);
+    assert.deepEqual(es.map(e => vezesNoMes(mes, e)), [3, 3, 3, 1, 1, 1]);
+    assert.deepEqual(es.map(e => vezesNoDia(dia, e)), [1, 2, 2, 1, 1, 1]);
+  });
+  test('removido e "(sem processo)" não contam', () => {
+    const a = lanc('2026-12-01', '(sem processo)'), b = lanc('2026-12-02', 'X9');
+    const mes = repetidos([a, { ...a }, b, lanc('2026-12-03', 'X9', { deleted: true })], 'mes');
+    assert.equal(vezesNoMes(mes, a), 0); assert.equal(vezesNoMes(mes, b), 1);
   });
 });

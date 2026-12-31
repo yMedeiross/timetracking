@@ -29,11 +29,12 @@ export class Navegador {
   }
   cmd(method, params = {}, sessionId) { const id = ++this.n; return new Promise((ok, no) => { this.pend.set(id, { ok, no }); this.ws.send(JSON.stringify({ id, method, params, sessionId })); }); }
   // cada página tem cookies e armazenamento próprios: vale como outro aparelho
-  async pagina(largura = 1280, altura = 800, escala = 1) {
-    const { browserContextId } = await this.cmd('Target.createBrowserContext');
+  // (com "irma", abre outra aba do mesmo aparelho)
+  async pagina(largura = 1280, altura = 800, escala = 1, irma = null) {
+    const browserContextId = irma ? irma.contexto : (await this.cmd('Target.createBrowserContext')).browserContextId;
     const { targetId } = await this.cmd('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await this.cmd('Target.attachToTarget', { targetId, flatten: true });
-    const pg = new Pagina(this, sessionId);
+    const pg = new Pagina(this, sessionId); pg.contexto = browserContextId;
     this.ouvintes.push(j => { if (j.sessionId === sessionId) pg.evento(j); });
     for (const d of ['Page', 'Runtime', 'Network', 'Log', 'DOM']) await pg.cmd(d + '.enable');
     await pg.tamanho(largura, altura, escala);
@@ -68,10 +69,16 @@ class Pagina {
   }
   // clique de mouse de verdade, no meio do elemento (falha se algo estiver por cima)
   async clicar(sel) {
-    const r = await this.js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest', behavior: 'instant' }); const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2, t = document.elementFromPoint(x, y); return { x, y, ok: !!t && (t === e || e.contains(t)), por: t && t.outerHTML.slice(0, 120) }; })()`);
+    // espera a animação de entrada do elemento e de quem o contém: antes disso, a posição medida não vale
+    await this.js(`await Promise.race([new Promise(r => setTimeout(r, 2000)), Promise.all((() => { const l = []; for (let e = document.querySelector(${JSON.stringify(sel)}); e; e = e.parentElement) l.push(...e.getAnimations().filter(a => a.effect.getComputedTiming().endTime < 5000).map(a => a.finished.catch(() => {}))); return l; })())])`);
+    const r = await this.js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'center', behavior: 'instant' }); const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2, t = document.elementFromPoint(x, y); return { x, y, ok: !!t && (t === e || e.contains(t)), por: t && t.outerHTML.slice(0, 120) }; })()`);
     if (!r) throw new Error('não existe: ' + sel);
     if (!r.ok) throw new Error(`${sel} está coberto por ${r.por}`);
+    // confere onde o clique caiu: se a tela mudar entre a medida e o clique, o teste acusa em vez de seguir sem clicar
+    await this.js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}), y = e.getBoundingClientRect().y; window.__clique = null; window.addEventListener('mousedown', ev => { const b = e.getBoundingClientRect(); window.__clique = { ok: e.contains(ev.target), em: ev.target.outerHTML.slice(0, 120), andou: Math.round(b.y - y), fontes: document.fonts.status, foco: document.activeElement.id }; }, { capture: true, once: true }); })()`);
     for (const type of ['mousePressed', 'mouseReleased']) await this.cmd('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
+    const c = await this.js('window.__clique').catch(() => null); // null: o clique trocou de página
+    if (c && !c.ok) throw new Error(`o clique em ${sel} caiu fora: ${JSON.stringify(c)}`);
   }
   async digitar(sel, texto) { await this.js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.focus(); if (e.select) e.select(); })()`); await this.cmd('Input.insertText', { text: texto }); }
   async tecla(key, code = key, vk = { Escape: 27, Enter: 13, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[key]) {

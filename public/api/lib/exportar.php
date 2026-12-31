@@ -79,7 +79,7 @@ function exp_snapshot(PDO $db, array $u): array
 }
 
 /**
- * CSV igual ao "Exportar CSV" da interface:
+ * CSV do e-mail de backup:
  * Data;Início;Fim;Horas;Processo;Atividade;Subiu — BOM, vírgula decimal, linhas com CRLF.
  */
 function exp_csv(array $entries): string

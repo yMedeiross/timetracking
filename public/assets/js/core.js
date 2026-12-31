@@ -65,26 +65,26 @@ function parseDur(s) {
   return m ? +m[1] : NaN;
 }
 
-// campo de texto do CSV: aspas escapadas e, se começar como fórmula, um apóstrofo (o Excel não executa nada ao abrir)
-const csvTexto = v => { const s = String(v); return `"${(/^\s*[=+\-@]|^[\t\r\n]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
 // sem servidor de verdade (arquivo aberto direto ou hospedagem estática)? Falha, queda e manutenção NÃO contam
 const semServidor = (protocolo, status, json) => protocolo === 'file:' || ([404, 405, 501].includes(status) && !json);
 
 /* ================= Processo repetido ================= */
 // chave de comparação do nº do processo: minúsculas, só letras e dígitos
 const chaveProc = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-// contagem de lançamentos por "data|chaveProc(processo)" — 2 ou mais = possível lançamento em dobro
-function repetidos(entries) {
-  const m = new Map();
+// contagem de lançamentos por "período|chaveProc(processo)" — 2 ou mais = repetido no dia (possível dobro) ou no mês
+const SEM_PROCESSO = 'semprocesso'; // "(sem processo)", posto na importação quando a célula está vazia: não é um processo
+function repetidos(entries, periodo = 'dia') {
+  const m = new Map(), corte = periodo === 'mes' ? 7 : 10;
   for (const e of entries) {
     const k = chaveProc(e.processo);
-    if (e.deleted || !k) continue;
-    const c = e.data + '|' + k;
+    if (e.deleted || !k || k === SEM_PROCESSO) continue;
+    const c = e.data.slice(0, corte) + '|' + k;
     m.set(c, (m.get(c) || 0) + 1);
   }
   return m;
 }
 const vezesNoDia = (rep, e) => rep.get(e.data + '|' + chaveProc(e.processo)) || 0;
+const vezesNoMes = (rep, e) => rep.get(e.data.slice(0, 7) + '|' + chaveProc(e.processo)) || 0;
 
 /* ================= Juntar planilhas (parte pura) ================= */
 const dataValida = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return !!m && +m[1] >= 1900 && iso(new Date(+m[1], m[2] - 1, +m[3])) === s; };
@@ -110,22 +110,25 @@ const mesmoConteudo = (a, b) => ['data', 'inicio', 'fim', 'processo', 'atividade
    - atualizados: mesmo ID, conteúdo diferente e a planilha não é mais antiga (coluna Versão);
    - iguais: já estão no sistema;
    - mantidos: mesmo ID, mas a do sistema é mais recente (ou a planilha não diz a versão): vale a do sistema;
-   - apagados: foram removidos no sistema; só voltam se a pessoa pedir. */
+   - apagados: foram removidos no sistema; só voltam se a pessoa pedir;
+   - identicos: outro ID, mas tudo igual a um lançamento que já existe; só entram se a pessoa pedir. */
 function planejarJuncao(state, imp) {
-  const p = { novos: [], atualizados: [], iguais: 0, mantidos: 0, apagados: [], folgas: [] };
+  const p = { novos: [], atualizados: [], iguais: 0, mantidos: 0, apagados: [], identicos: [], folgas: [] };
   const porId = new Map(state.entries.map(e => [e.id, e])), apagados = state.apagados || {};
   const naPlanilha = new Set(imp.entries.map(e => e.id));
-  const conteudos = new Set(state.entries.map(chaveLanc)); // tudo o que já existe ou vai entrar
+  const noSistema = new Set(state.entries.map(chaveLanc)), aceitos = new Set();
   const soNoSistema = new Set(state.entries.filter(e => !naPlanilha.has(e.id)).map(chaveLanc));
   for (const e of imp.entries) {
     const atual = porId.get(e.id), chave = chaveLanc(e);
     if (atual) {
+      aceitos.add(chave);
       if (mesmoConteudo(atual, e)) p.iguais++;
       else if (e.versao && e.versao >= (atual.updatedAt || 0)) p.atualizados.push(e);
       else p.mantidos++;
-    } else if ((e.semId ? conteudos : soNoSistema).has(chave)) p.iguais++;
+    } else if (e.semId && aceitos.has(chave)) p.iguais++; // linha copiada dentro da própria planilha
+    else if ((e.semId ? noSistema : soNoSistema).has(chave)) p.identicos.push(e);
     else {
-      conteudos.add(chave);
+      aceitos.add(chave);
       (Object.hasOwn(apagados, e.id) ? p.apagados : p.novos).push(e);
     }
   }
@@ -134,7 +137,24 @@ function planejarJuncao(state, imp) {
   return p;
 }
 
+// grupos de lançamentos idênticos já gravados (mesma data, horário, processo e atividade)
+function gruposIdenticos(entries) {
+  const m = new Map();
+  for (const e of entries) { const k = chaveLanc(e); if (m.has(k)) m.get(k).push(e); else m.set(k, [e]); }
+  return [...m.values()].filter(g => g.length > 1).sort((a, b) => (b[0].data + b[0].inicio).localeCompare(a[0].data + a[0].inicio));
+}
+
 /* ================= Sincronização (parte pura) ================= */
+// junta à fila desta aba o que outra aba deixou no aparelho e ainda não foi enviado.
+// "confirmados" ({ chave: carimbo }) é o que o servidor já recebeu. Devolve a fila e o que veio da outra aba.
+function unirFilas(minha, outra, confirmados) {
+  const r = { entries: { ...minha.entries }, folgas: { ...minha.folgas }, config: minha.config }, veio = { entries: [], folgas: [], config: null };
+  const falta = (x, meu, chave) => x && x.updatedAt > Math.max((meu && meu.updatedAt) || 0, confirmados[chave] || 0);
+  for (const t of ['entries', 'folgas']) for (const [k, x] of Object.entries((outra && outra[t]) || {})) if (falta(x, r[t][k], t + k)) { r[t][k] = x; veio[t].push(x); }
+  if (falta(outra && outra.config, r.config, 'config')) veio.config = r.config = outra.config;
+  return { fila: r, veio };
+}
+
 const horasDe = e => /^\d{1,2}:\d{2}$/.test(e.inicio || '') && /^\d{1,2}:\d{2}$/.test(e.fim || '') ? (toMin(e.fim) - toMin(e.inicio)) / 60 : 0;
 const idValido = id => /^[A-Za-z0-9-]{8,64}$/.test(String(id ?? ''));
 const semHoras = e => ({ id: e.id, data: e.data, inicio: e.inicio, fim: e.fim, processo: e.processo, atividade: e.atividade, subiu: !!e.subiu, updatedAt: e.updatedAt || 0, deleted: !!e.deleted });
@@ -210,5 +230,5 @@ function exemplos(hoje) {
   });
 }
 
-if (typeof module === 'object' && module.exports) module.exports = { pad, iso, br, todayIso, toMin, fromMin, fmtH, pascoa, feriados, diasUteis, toDate, addDays, segunda, calcKpis, parseDur, csvTexto, semServidor,
-  dataValida, limparTexto, chaveLanc, idDoConteudo, planejarJuncao, chaveProc, repetidos, vezesNoDia, horasDe, idValido, semHoras, contarFila, montarLote, aplicarSync, exemplos };
+if (typeof module === 'object' && module.exports) module.exports = { pad, iso, br, todayIso, toMin, fromMin, fmtH, pascoa, feriados, diasUteis, toDate, addDays, segunda, calcKpis, parseDur, semServidor,
+  dataValida, limparTexto, chaveLanc, idDoConteudo, planejarJuncao, gruposIdenticos, unirFilas, chaveProc, repetidos, vezesNoDia, vezesNoMes, horasDe, idValido, semHoras, contarFila, montarLote, aplicarSync, exemplos };

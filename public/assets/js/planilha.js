@@ -24,7 +24,7 @@ function toWorkbook(s) {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows, { header: COLUNAS }), 'Lancamentos');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(s.folgas.map(f => ({ 'Data': br(f.data), 'Motivo': f.motivo })), { header: ['Data', 'Motivo'] }), 'Folgas');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{ 'Minimo': s.config.minimo, 'Meta': s.config.meta }]), 'Config');
-  wb.Sheets.Lancamentos['!cols'] = [{ wch: 11 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 28 }, { wch: 60 }, { wch: 6 }, { wch: 38 }, { wch: 15 }];
+  wb.Sheets.Lancamentos['!cols'] = [{ wch: 11 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 28 }, { wch: 60 }, { wch: 6 }, { wch: 38 }, { wch: 15, hidden: true }]; // Versão fica oculta: só o sistema usa
   return XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
 }
 // lê a planilha e já devolve só o que o servidor aceita (docs/api.md): id válido, fim depois do início, textos dentro do limite.
@@ -70,31 +70,36 @@ const juntarBox = $('#juntarBox'); let juncao = null;
 $('#fileIn').onchange = async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
   try {
-    const imp = fromWorkbook(await file.arrayBuffer()), p = planejarJuncao(state, imp);
+    const imp = fromWorkbook(await file.arrayBuffer());
+    await sync(); // compara com o que há de mais novo no servidor (sem rede, segue com o que está no aparelho)
+    const p = planejarJuncao(state, imp);
     juncao = { ...p, imp };
     const linha = (n, um, varios) => n ? `<li><b>${n}</b> ${n === 1 ? um : varios}</li>` : '';
     $('#juntarNome').textContent = file.name;
     $('#juntarResumo').innerHTML = linha(p.novos.length, 'novo', 'novos') + linha(p.atualizados.length, 'atualizado (a planilha tem a versão mais nova)', 'atualizados (a planilha tem a versão mais nova)')
       + linha(p.folgas.length, 'folga nova', 'folgas novas')
+      + linha(p.identicos.length, 'idêntico a outro lançamento que já existe', 'idênticos a lançamentos que já existem')
       + linha(p.iguais, 'ignorado: já está no sistema', 'ignorados: já estão no sistema')
       + linha(p.mantidos, 'ignorado: o sistema tem outra versão, que foi mantida', 'ignorados: o sistema tem outra versão, que foi mantida')
       + linha(imp.ignorados, 'linha sem data ou com horário inválido, fora', 'linhas sem data ou com horário inválido, fora')
       || '<li>A planilha não tem lançamentos.</li>';
+    $('#juntarIdenticosBox').hidden = !p.identicos.length; $('#juntarIdenticos').checked = false;
+    $('#juntarIdenticosTxt').textContent = p.identicos.length === 1 ? 'Juntar também o idêntico (vai ficar repetido)' : `Juntar também os ${p.identicos.length} idênticos (vão ficar repetidos)`;
     $('#juntarApagadosBox').hidden = !p.apagados.length; $('#juntarApagados').checked = false;
     $('#juntarApagadosTxt').textContent = p.apagados.length === 1 ? 'Trazer de volta 1 lançamento que foi removido no sistema' : `Trazer de volta ${p.apagados.length} lançamentos que foram removidos no sistema`;
     botaoJuntar(); juntarBox.showModal();
   } catch (err) { console.error(err); toast('Não consegui ler esse arquivo: ' + err.message, true); }
 };
-const totalJuncao = () => juncao.novos.length + juncao.atualizados.length + juncao.folgas.length + ($('#juntarApagados').checked ? juncao.apagados.length : 0);
+const totalJuncao = () => juncao.novos.length + juncao.atualizados.length + juncao.folgas.length + ($('#juntarApagados').checked ? juncao.apagados.length : 0) + ($('#juntarIdenticos').checked ? juncao.identicos.length : 0);
 function botaoJuntar() { $('#juntarOk').disabled = !totalJuncao(); $('#juntarOk').textContent = totalJuncao() ? 'Juntar' : 'Nada para juntar'; }
-$('#juntarApagados').onchange = botaoJuntar;
+$('#juntarApagados').onchange = $('#juntarIdenticos').onchange = botaoJuntar;
 $('#juntarCancelar').onclick = () => juntarBox.close();
 juntarBox.onclose = () => { juncao = null; };
 $('#juntarOk').onclick = () => {
   if (!juncao) return;
   // a sincronização pode ter mudado os dados com o resumo aberto: compara de novo
   const n = totalJuncao();
-  aplicarJuncao(planejarJuncao(state, juncao.imp), $('#juntarApagados').checked);
+  aplicarJuncao(planejarJuncao(state, juncao.imp), $('#juntarApagados').checked, $('#juntarIdenticos').checked);
   juntarBox.close(); toast(`Planilha juntada: ${n} ${n === 1 ? 'registro gravado' : 'registros gravados'}.`);
   persist(); resetForm();
 };

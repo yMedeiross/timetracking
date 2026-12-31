@@ -78,21 +78,25 @@ function renderWeek() {
 }
 $('#wkPrev').onclick = () => { weekStart = addDays(weekStart, -7); renderCal(); renderWeek(); };
 $('#wkNext').onclick = () => { weekStart = addDays(weekStart, 7); renderCal(); renderWeek(); };
-dMes.onchange = () => { const h = todayIso(); weekStart = segunda(h.startsWith(dMes.value) ? h : dMes.value + '-01'); renderDash(); };
+function mudarMes(ym) {
+  const h = todayIso(); dMes.value = ym; $('#mesTxt').textContent = nomeMes(ym); $('#btnMes').setAttribute('aria-label', `Mês mostrado: ${nomeMes(ym)}. Trocar`);
+  weekStart = segunda(h.startsWith(ym) ? h : ym + '-01');
+}
+$('#btnMes').setAttribute('aria-haspopup', 'dialog');
+$('#btnMes').onclick = () => balaoMes($('#btnMes'), dMes.value, ym => { mudarMes(ym); renderDash(); });
 $('#btnFolga').onclick = () => {
   const d = $('#folData').value; if (!dataValida(d)) { $('#folData').classList.add('invalid'); return; }
   $('#folData').classList.remove('invalid');
   salvarFolga(d, limparTexto($('#folMotivo').value, 200));
-  $('#folMotivo').value = ''; dMes.value = d.slice(0, 7); persist(); toast('Folga adicionada — meta redistribuída');
+  $('#folMotivo').value = ''; mudarMes(d.slice(0, 7)); persist(); toast('Folga adicionada — meta redistribuída');
 };
 $('#folgas').onclick = e => { const b = e.target.closest('[data-fol]'); if (!b) return; removerFolga(b.dataset.fol); persist(); };
 
-$('#btnCsv').onclick = () => {
-  const ym = dMes.value, q = csvTexto;
-  const rows = state.entries.filter(e => e.data.startsWith(ym)).sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio));
-  const csv = ['Data;Início;Fim;Horas;Processo;Atividade;Subiu'].concat(rows.map(e =>
-    [br(e.data), e.inicio, e.fim, e.horas.toFixed(2).replace('.', ','), q(e.processo), q(e.atividade), e.subiu ? 'Sim' : 'Não'].join(';'))).join('\r\n');
-  download(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `horas_${ym}.csv`);
+// planilha .xlsx do mês mostrado; leva ID e Versão, então também serve para "Juntar planilhas"
+$('#btnPlanilha').onclick = () => {
+  const ym = dMes.value, doMes = x => x.data.startsWith(ym), entries = state.entries.filter(doMes);
+  if (!entries.length) { toast(`Nenhum lançamento em ${nomeMes(ym)}.`, 'aviso'); return; }
+  baixarPlanilha({ ...state, entries, folgas: state.folgas.filter(doMes) }, `horas_${ym}.xlsx`);
 };
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 
@@ -103,6 +107,4 @@ function render() {
   $('#mMes').textContent = `${fmtH(k.feito)} / ${state.config.meta}h`;
   $('#mNec').textContent = k.meta.porDia === null ? '—' : fmtH(k.meta.porDia);
   if ($('#page-dash').classList.contains('active')) renderDash();
-  const un = $('#userName'), nome = state.config.nome || '';
-  if (document.activeElement !== un && un.textContent !== nome) un.textContent = nome;
 }

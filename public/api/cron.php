@@ -128,7 +128,7 @@ function cron_principal(array $args): int
         db_consulta($db, 'DELETE FROM login_attempts WHERE criado_em < ?', [time() - 86400]);
     }
 
-    // 2) Anexos: um CSV por usuário (formato do "Exportar CSV") e o JSON no formato de GET api/export
+    // 2) Anexos: um CSV por usuário (exp_csv) e o JSON no formato de GET api/export
     $anexos = [];
     $resumo = [];
     $varios = count($export['usuarios']) > 1;
@@ -154,7 +154,7 @@ function cron_principal(array $args): int
     $texto = "Backup diário do {$nomeApp}, gerado em " . date('d/m/Y') . ' às ' . date('H:i') . ".\r\n\r\n"
         . implode("\r\n", $resumo) . "\r\n\r\n"
         . "Anexos:\r\n"
-        . "- CSV: abre no Excel, no mesmo formato do botão Exportar CSV.\r\n"
+        . "- CSV: abre no Excel, com todos os lançamentos.\r\n"
         . "- JSON: cópia completa dos dados, usada para restaurar.\r\n\r\n"
         . "Guarde este e-mail. Ele é uma das cópias de segurança dos lançamentos.\r\n";
 

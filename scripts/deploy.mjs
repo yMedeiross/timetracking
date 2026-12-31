@@ -23,6 +23,7 @@ import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable, Writable } from 'node:stream';
+import { atualizarVersoes } from './versionar.mjs';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLICO = join(RAIZ, 'public');
@@ -164,6 +165,7 @@ async function principal() {
   const limpar = args.includes('--prune');
 
   const cfg = lerConfig();
+  if (existsSync(join(PUBLICO, 'index.html')) && atualizarVersoes()) console.log('Versões dos arquivos atualizadas em public/index.html.');
   const locais = listarLocais();
   if (!locais.some(a => a.rel === 'index.html')) throw new Aviso('public/index.html não existe: nada a publicar.');
 

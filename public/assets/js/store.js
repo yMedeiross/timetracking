@@ -17,8 +17,9 @@ const K = {
   logado: 'timetracking.logado',    // havia sessão aberta da última vez?
   inst: 'timetracking.instancia',   // nomeApp e atividades da última sessão
   demo: 'timetracking.demo',        // estado do modo demonstração
+  mantidos: 'timetracking.mantidos',// idênticos que a pessoa decidiu manter: { resumo do conteúdo: quantos }
   migrado: 'timetracking.migrado',  // o estado antigo (horasadv.state) já foi aproveitado?
-  antigo: 'horasadv.state', nomeAntigo: 'timetracking.nome',
+  antigo: 'horasadv.state',
 };
 const LOTE = 500;          // registros por envio (o servidor recusa mais de 2000)
 const ESPERA_SYNC = 800;   // ms de espera depois de uma alteração
@@ -31,6 +32,7 @@ const filaVazia = () => ({ entries: {}, folgas: {}, config: null });
 
 let state = estadoVazio();
 let modo = 'demo';            // 'demo' | 'servidor'
+let dono = null;              // login desta aba
 let fila = filaVazia(), rev = 0;
 let autenticado = false;      // false enquanto a tela de login está aberta
 let sincronizando = false;
@@ -57,7 +59,20 @@ function normalizar(s) {
 }
 const pendentes = () => contarFila(fila);
 
+let confirmados = {};         // o que o servidor já tem, para não reenviar o que outra aba deixou na fila
+// duas abas dividem a mesma fila guardada: sem unir, uma apagaria as pendências da outra
+function unirComOutraAba() {
+  if (modo !== 'servidor' || lsGet(K.user, '') !== dono) return false;
+  const u = unirFilas(fila, lsGet(K.fila, null), confirmados), { entries, folgas, config } = u.veio;
+  fila = u.fila;
+  if (!entries.length && !folgas.length && !config) return false;
+  const r = aplicarSync(state, filaVazia(), montarLote(filaVazia(), 1), { entries, folgas, config });
+  state = r.state;
+  return true;
+}
+window.addEventListener?.('storage', e => { if (e.key === K.fila && autenticado && unirComOutraAba()) { render(); setStatus(); agendarSync(); } });
 function gravar() {
+  unirComOutraAba();
   if (modo === 'servidor') { lsSet(K.state, state); lsSet(K.fila, fila); lsSet(K.rev, rev); }
   else lsSet(K.demo, state);
 }
@@ -96,8 +111,9 @@ function salvarConfig(parte) {
   if (modo === 'servidor') fila.config = { minimo: c.minimo, meta: c.meta, nome: c.nome || '', updatedAt: c.updatedAt };
 }
 // "Juntar planilhas": aplica o plano de planejarJuncao (core.js). Nunca remove nada.
-function aplicarJuncao(plano, trazerApagados) {
-  plano.novos.concat(plano.atualizados).forEach(e => salvarLancamento(e, e.versao));
+// Sem versão conhecida, o carimbo é o menor possível: se o servidor já tiver o registro (ou a remoção dele), vale o do servidor.
+function aplicarJuncao(plano, trazerApagados, comIdenticos) {
+  plano.novos.concat(plano.atualizados, comIdenticos ? plano.identicos : []).forEach(e => salvarLancamento(e, e.versao || 1));
   if (trazerApagados) plano.apagados.forEach(e => salvarLancamento(e));
   plano.folgas.forEach(f => salvarFolga(f.data, f.motivo));
 }
@@ -129,7 +145,12 @@ function carregarCache() {
 function estadoAntigo() {
   if (lsGet(K.migrado, false)) return null;
   const a = lsGet(K.antigo, null);
-  return a && Array.isArray(a.entries) ? normalizar(a) : null;
+  if (!a || !Array.isArray(a.entries)) return null;
+  const n = normalizar(a); // só o que o servidor aceita: um registro inválido travaria a fila inteira
+  n.entries = n.entries.map(e => { const x = { ...e, processo: limparTexto(e.processo, 120) || '(sem processo)', atividade: limparTexto(e.atividade, 300) || '(sem atividade)' }; x.versao = e.updatedAt; return idValido(x.id) ? x : { ...x, id: idDoConteudo(x), semId: true }; })
+    .filter(e => dataValida(e.data) && e.horas > 0);
+  n.folgas = n.folgas.filter(f => dataValida(f.data)).map(f => ({ ...f, motivo: limparTexto(f.motivo, 200) }));
+  return n;
 }
 
 // sessão válida: entra no modo servidor. Devolve false se a pessoa desistiu (cache de outro usuário com pendências).
@@ -139,15 +160,20 @@ function entrar(sess) {
   if (anterior && anterior !== login) {
     const n = pendentes();
     if (n && !confirm(`Há ${n} alteração(ões) de "${anterior}" ainda não enviada(s) neste aparelho.\n\nEntrar como "${login}" descarta essas alterações. Continuar?`)) return false;
-    state = estadoVazio(); fila = filaVazia(); rev = 0;
+    state = estadoVazio(); fila = filaVazia(); rev = 0; lsDel(K.fila);
   }
+  dono = login; confirmados = {};
   lsSet(K.modo, 'servidor'); lsSet(K.user, login); lsSet(K.logado, true); lsSet(K.inst, sess.instancia || null);
   autenticado = true; erroSync = null;
   aplicarInstancia(sess.instancia);
-  const antigo = estadoAntigo();
-  if (antigo) { aplicarJuncao(planejarJuncao(state, antigo)); lsSet(K.migrado, true); }
-  gravar(); abrirApp(); sync();
+  gravar(); abrirApp(); sync().then(migrarAntigo);
   return true;
+}
+// só depois de baixar o que o servidor já tem; sem resposta dele, fica para a próxima entrada
+function migrarAntigo() {
+  if (!autenticado || erroSync) return;
+  const antigo = estadoAntigo(); if (!antigo) return;
+  aplicarJuncao(planejarJuncao(state, antigo)); lsSet(K.migrado, true); persist();
 }
 
 // Login em duas etapas. As duas funções devolvem { erro, codigo } ou { json }:
@@ -210,11 +236,11 @@ async function rodarSync() {
         erroSync = tipo;
         break;
       }
+      lote.entries.concat(r.json.entries || []).forEach(e => { confirmados['entries' + e.id] = Math.max(confirmados['entries' + e.id] || 0, e.updatedAt); });
+      lote.folgas.concat(r.json.folgas || []).forEach(f => { confirmados['folgas' + f.data] = Math.max(confirmados['folgas' + f.data] || 0, f.updatedAt); });
+      if (r.json.config) confirmados.config = Math.max(confirmados.config || 0, r.json.config.updatedAt || 0, lote.config ? lote.config.updatedAt : 0);
       const out = aplicarSync(state, fila, lote, r.json);
       state = out.state; fila = out.fila; rev = out.rev; mudou = mudou || out.mudou; erroSync = null;
-      const nomeAntigo = lsGet(K.nomeAntigo, '');
-      if (nomeAntigo && !state.config.nome && !fila.config) { salvarConfig({ nome: String(nomeAntigo) }); mudou = denovo = true; } // nome digitado antes de existir servidor
-      if (nomeAntigo) lsDel(K.nomeAntigo);
       gravar();
       if (!lote.cheio) break;
     }
@@ -242,7 +268,7 @@ async function iniciar() {
   if (lsGet(K.modo, '') === 'servidor') {
     // este navegador já usou o servidor: sem resposta agora = sem conexão, nunca demonstração (a fila precisa continuar valendo)
     modo = 'servidor'; carregarCache(); aplicarInstancia(lsGet(K.inst, null));
-    if (lsGet(K.logado, false)) { autenticado = true; erroSync = 'rede'; abrirApp(); }
+    if (lsGet(K.logado, false)) { dono = lsGet(K.user, ''); autenticado = true; erroSync = 'rede'; abrirApp(); }
     else pedirLogin(SEM_CONEXAO);
     return;
   }
@@ -258,6 +284,5 @@ async function iniciar() {
   state = normalizar(salvo || antigo);
   if (antigo) lsSet(K.migrado, true);
   if (!salvo && !antigo) state.entries = exemplos(todayIso());
-  if (!state.config.nome) state.config.nome = String(lsGet(K.nomeAntigo, '') || '');
   gravar(); abrirApp();
 }
