@@ -1,0 +1,45 @@
+# Time Tracking — regras do Apache para a pasta publicada.
+Options -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Força HTTPS (menos em localhost e na validação do certificado).
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$ [NC]
+  RewriteCond %{REQUEST_URI} !^/\.well-known/
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "same-origin"
+  Header always set X-Frame-Options "DENY"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+  # Só código e dados deste site. "unsafe-inline" vale apenas para estilos (a página usa style="").
+  Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  # O navegador passa a usar só HTTPS neste endereço (1 ano).
+  Header always set Strict-Transport-Security "max-age=31536000"
+
+  # Página e scripts: sempre conferir se há versão nova (as publicações trocam os arquivos no lugar).
+  <FilesMatch "\.(html|js|css)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+
+  # Fontes e bibliotecas de terceiros não mudam: cache longo.
+  <If "%{REQUEST_URI} =~ m#/assets/(fonts|vendor)/#">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </If>
+</IfModule>
+
+# Arquivos ocultos (manifesto de publicação etc.), bancos, logs e cópias de segurança nunca são servidos.
+<FilesMatch "^\.|\.sqlite|^error_log$|(\.(sql|bak|old|orig|save|swp|log|zip|gz|tar|ini)|~)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>

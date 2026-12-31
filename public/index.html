@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#232323">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Time Tracking</title>
+<link rel="icon" href="favicon.ico?v=0a5d4ae38d" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=c83ebb5794">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=00c2296f26">
+<link rel="manifest" href="manifest.webmanifest?v=12325f2262">
+<link rel="stylesheet" href="assets/css/tokens.css?v=0c856d9101">
+<link rel="stylesheet" href="assets/css/app.css?v=aed5efcc5a">
+</head>
+<body class="boot">
+<nav class="navbar">
+  <span class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="8 8 48 48"><path d="M50.81 30.29A19.5 19.5 0 1 1 36.22 14.08" fill="none" stroke="#f05d32" stroke-width="6.5" stroke-linecap="round"/><path d="M22.5 32.5l8 8L50 18" fill="none" stroke="#f2efdd" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand-name">Time <b>Tracking</b></span></span>
+  <div class="tabs" role="tablist" aria-label="Seções">
+    <button class="nav-link active" data-tab="lancar" role="tab" aria-selected="true">Lançar</button>
+    <button class="nav-link" data-tab="dash" role="tab" aria-selected="false">Dashboard</button>
+  </div>
+  <span class="spacer"></span>
+  <span id="status" class="badge status" role="status" aria-live="polite"></span>
+  <button type="button" class="btn-menu" id="btnMenu" aria-label="Menu de ações" aria-expanded="false" aria-controls="navActions"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div class="nav-actions" id="navActions">
+    <button class="btn btn-ghost btn-nav" id="btnSaveFile" title="Baixa a planilha .xlsx com tudo">Salvar Arquivos</button>
+    <button class="btn btn-ghost btn-nav" id="btnMergeFile" title="Soma outra planilha aos dados do sistema, sem duplicar nem apagar">Juntar planilhas</button>
+    <button class="btn btn-ghost btn-nav" id="btnLogout" title="Encerra a sessão neste aparelho" hidden>Sair</button>
+  </div>
+  <input type="file" id="fileIn" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+</nav>
+
+<!-- abas no rodapé (só no celular) -->
+<nav class="tabbar" role="tablist" aria-label="Seções">
+  <button data-tab="lancar" class="active" role="tab" aria-selected="true"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Lançar</span></button>
+  <button data-tab="dash" role="tab" aria-selected="false"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Dashboard</span></button>
+</nav>
+
+<div class="bg-aurora"></div>
+<main class="wrap">
+  <!-- ============ LANÇAR ============ -->
+  <section class="page active" id="page-lancar">
+    <div class="hero-strip reveal">
+      <div>
+        <div class="eyebrow">Registro de atividades</div>
+        <h1 class="display">Lançar <span class="outline-orange">horas</span></h1>
+      </div>
+      <div class="mini-kpis">
+        <div class="mini"><span class="caption">Hoje</span><b id="mHoje">0h</b></div>
+        <div class="mini"><span class="caption">No mês</span><b id="mMes">0h</b></div>
+        <div class="mini hl"><span class="caption">Média/dia p/ meta</span><b id="mNec">—</b></div>
+      </div>
+    </div>
+
+    <div class="grid2 lancar">
+      <form class="card reveal d1" id="form" autocomplete="off" novalidate>
+        <div class="h4" id="formTitle" style="margin:0 0 16px">Nova atividade</div>
+        <div class="field">
+          <label class="label" for="fData">Data</label>
+          <input class="input" type="date" id="fData" required>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label class="label" for="fIni">Início</label>
+            <input class="input" type="time" id="fIni" required>
+          </div>
+          <div class="field">
+            <label class="label" for="fFim">Fim <span class="dur" id="dur"></span></label>
+            <input class="input" type="time" id="fFim" required>
+          </div>
+        </div>
+        <div class="chips">
+          <button type="button" class="btn btn-chip" data-add="15">+15 min</button>
+          <button type="button" class="btn btn-chip" data-add="30">+30 min</button>
+          <button type="button" class="btn btn-chip" data-add="45">+45 min</button>
+          <button type="button" class="btn btn-chip" data-add="60">+1h</button>
+          <span class="quick" data-tip="Tempo usado: 00:45, 1:20, 24…">
+            <input class="input" id="fQuick" inputmode="numeric" enterkeyhint="done" placeholder="00:45" aria-label="Minuto rápido: tempo usado (hh:mm)">
+            <button type="button" class="btn btn-chip" id="btnQuick">Minuto rápido</button>
+          </span>
+        </div>
+        <div class="field">
+          <label class="label" for="fProc">Nº do processo</label>
+          <input class="input" id="fProc" list="procList" placeholder="0000000-00.0000.0.00.0000" required maxlength="120" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next">
+          <datalist id="procList"></datalist>
+        </div>
+        <div class="field">
+          <label class="label" for="fAtiv">Atividade desenvolvida</label>
+          <input class="input" id="fAtiv" placeholder="Comece a digitar…" required maxlength="300" inputmode="text" autocapitalize="sentences" enterkeyhint="done" role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false">
+          <ul class="suggest" id="sug" role="listbox" hidden></ul>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit" id="btnSave">Salvar atividade</button>
+          <button class="btn btn-ghost" type="button" id="btnCancel" hidden>Cancelar</button>
+        </div>
+      </form>
+
+      <div class="card reveal d2 lista-card" id="listaCard">
+        <div class="list-head">
+          <div class="pick-wrap">
+            <button type="button" class="h4 pick" id="listTitle" aria-label="Escolher dia ou mês para ver">Lançamentos</button>
+            <input type="date" id="pickDay" class="sr-picker" tabindex="-1" aria-hidden="true">
+          </div>
+          <div class="seg" id="seg">
+            <button type="button" class="on" data-view="dia">Dia</button>
+            <button type="button" data-view="mes">Mês</button>
+          </div>
+          <button type="button" class="btn btn-ghost btn-expandir" id="btnExpandir" aria-expanded="false" aria-controls="listaCard"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span>Expandir</span></button>
+        </div>
+        <button type="button" class="identicos" id="btnIdenticos" hidden></button>
+        <div id="lista" class="dia">
+          <div class="table-scroll"><table>
+            <thead><tr><th class="c-data">Data</th><th>Horário</th><th>Horas</th><th>Processo</th><th>Atividade</th><th title="Já lançou na ferramenta do escritório?">Subiu</th><th><span class="sr-only">Ações</span></th></tr></thead>
+            <tbody id="tbody"></tbody>
+          </table></div>
+          <ul class="cards" id="cards"></ul>
+          <button type="button" class="btn btn-ghost ver-todos" id="btnVerTodos" hidden></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DASHBOARD ============ -->
+  <section class="page" id="page-dash">
+    <div class="hero-strip reveal">
+      <div>
+        <div class="eyebrow">Acompanhamento mensal</div>
+        <h1 class="display">Dash<span class="outline-orange">board</span></h1>
+      </div>
+      <div class="dash-ctl">
+        <div class="dash-mes"><button type="button" class="btn btn-ghost btn-mes" id="btnMes"><span id="mesTxt"></span><svg class="chev" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><input type="hidden" id="dMes"></div>
+        <button type="button" class="btn btn-dark btn-planilha" id="btnPlanilha" title="Baixa a planilha do Excel com os lançamentos deste mês">Baixar Planilha</button>
+      </div>
+    </div>
+
+    <div class="dash-top">
+      <div class="card gauge-card reveal d1">
+        <div class="h6" style="color:var(--gray)">Horas no mês</div>
+        <svg viewBox="0 0 300 175" id="gauge" role="img"></svg>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="card reveal d2">
+        <div class="h5" style="margin:0">Feriados e folgas do mês</div>
+        <p class="caption" style="margin:4px 0 12px">Folgas saem dos dias úteis — a meta é redistribuída nos demais dias.</p>
+        <div class="folga-form">
+          <input class="input" type="date" id="folData" aria-label="Data da folga">
+          <input class="input" id="folMotivo" placeholder="Motivo (ex.: ponte, férias)" aria-label="Motivo" maxlength="200" autocapitalize="sentences" enterkeyhint="done">
+          <button class="btn btn-primary" id="btnFolga" type="button" aria-label="Adicionar folga"><span aria-hidden="true">+</span><span class="so-cel">Adicionar folga</span></button>
+        </div>
+        <ul class="folgas-list" id="folgas"></ul>
+      </div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="cal-row">
+      <div class="card reveal d3">
+        <div class="h5" style="margin:0">Calendário do mês</div>
+        <p class="caption" style="margin:4px 0 0">Horas feitas por dia. Clique num dia para ver a semana no gráfico.</p>
+        <div class="cal" id="cal"></div>
+      </div>
+      <div class="card reveal d4">
+        <div class="week-head">
+          <button type="button" class="btn btn-icon" id="wkPrev" aria-label="Semana anterior" data-tip="Semana anterior"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+          <div><div class="h5" id="wkTitle"></div><div class="caption" id="wkSub"></div></div>
+          <button type="button" class="btn btn-icon" id="wkNext" aria-label="Próxima semana" data-tip="Próxima semana"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+        </div>
+        <div class="wk" id="wk" role="img"></div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="foot">Desenvolvedor responsável: <a href="https://www.linkedin.com/in/vinimmedeiros/" target="_blank" rel="noopener">Vinicius Medeiros</a></footer>
+
+<!-- resumo do "Juntar planilhas" -->
+<dialog class="card caixa" id="juntarBox" aria-labelledby="juntarTitulo">
+  <div class="h4" id="juntarTitulo">Juntar planilha</div>
+  <p class="caption" id="juntarNome"></p>
+  <ul class="resumo" id="juntarResumo"></ul>
+  <label class="login-check" id="juntarIdenticosBox" hidden><input type="checkbox" id="juntarIdenticos"> <span id="juntarIdenticosTxt"></span></label>
+  <label class="login-check" id="juntarApagadosBox" hidden><input type="checkbox" id="juntarApagados"> <span id="juntarApagadosTxt"></span></label>
+  <p class="caption">Nada do que já está no sistema é apagado.</p>
+  <div class="form-actions"><button class="btn btn-primary" type="button" id="juntarOk">Juntar</button><button class="btn btn-ghost" type="button" id="juntarCancelar">Cancelar</button></div>
+</dialog>
+
+<!-- lançamentos idênticos já gravados -->
+<dialog class="card caixa" id="identicosBox" aria-labelledby="identicosTitulo">
+  <div class="h4" id="identicosTitulo">Lançamentos idênticos</div>
+  <p class="caption">Mesma data, horário, processo e atividade. Nada é removido sozinho: você escolhe.</p>
+  <div id="identicosLista"></div>
+  <div class="form-actions"><button class="btn btn-ghost" type="button" id="identicosFechar">Fechar</button></div>
+</dialog>
+
+<!-- tela de login (só aparece quando há servidor e não há sessão) -->
+<div class="login" id="login" hidden>
+  <form class="card login-card" id="loginForm" novalidate>
+    <span class="brand"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="8 8 48 48"><path d="M50.81 30.29A19.5 19.5 0 1 1 36.22 14.08" fill="none" stroke="#f05d32" stroke-width="6.5" stroke-linecap="round"/><path d="M22.5 32.5l8 8L50 18" fill="none" stroke="#232323" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand-name">Time <b>Tracking</b></span></span>
+    <div class="eyebrow">Acesso restrito</div>
+    <h1 class="h3">Entrar</h1>
+    <div class="field">
+      <label class="label" for="lgLogin">Login</label>
+      <input class="input" id="lgLogin" name="username" autocomplete="username" inputmode="text" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required>
+    </div>
+    <div class="field">
+      <label class="label" for="lgSenha">Senha</label>
+      <input class="input" type="password" id="lgSenha" name="password" autocomplete="current-password" enterkeyhint="go" required>
+    </div>
+    <p class="login-err" id="lgErro" role="alert" hidden></p>
+    <button class="btn btn-primary" type="submit" id="lgBtn">Continuar</button>
+  </form>
+
+  <!-- segunda etapa: código do aplicativo autenticador (no primeiro acesso, com o cadastro) -->
+  <form class="card login-card" id="codForm" novalidate hidden>
+    <div class="eyebrow">Etapa 2 de 2</div>
+    <h1 class="h3" id="cdTitulo">Código de verificação</h1>
+    <p class="login-txt" id="cdTexto"></p>
+    <div id="cdCadastro" hidden>
+      <ol class="login-passos">
+        <li>Instale o <b>Google Authenticator</b> ou o <b>Microsoft Authenticator</b> no celular.</li>
+        <li>No aplicativo, toque em <b>+</b> e leia este QR code:</li>
+      </ol>
+      <div class="qr" id="cdQr"></div>
+      <a class="btn btn-ghost so-cel" id="cdAbrir">Abrir no aplicativo deste celular</a>
+      <details class="login-chave"><summary>Não consigo ler o QR code</summary>
+        <p class="caption">No aplicativo, escolha digitar a chave de configuração (baseada em tempo) e informe:</p>
+        <code id="cdChave"></code>
+      </details>
+    </div>
+    <div class="field">
+      <label class="label" for="cdCodigo" id="cdRotulo">Código de 6 dígitos</label>
+      <input class="input cod" id="cdCodigo" name="codigo" autocomplete="one-time-code" inputmode="numeric" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="7" required>
+    </div>
+    <label class="login-check" id="cdTrocarBox" hidden><input type="checkbox" id="cdTrocar"> <span>Perdi ou troquei de celular: quero cadastrar o aplicativo de novo</span></label>
+    <p class="login-err" id="cdErro" role="alert" hidden></p>
+    <button class="btn btn-primary" type="submit" id="cdBtn">Entrar</button>
+    <button class="btn btn-ghost" type="button" id="cdAlternar">Estou sem o celular</button>
+    <button class="btn btn-ghost" type="button" id="cdVoltar">Voltar</button>
+  </form>
+
+  <div class="card login-card" id="recBox" hidden>
+    <div class="eyebrow">Aplicativo cadastrado</div>
+    <h1 class="h3">Guarde estes códigos</h1>
+    <p class="login-txt">Se você perder o celular, um destes códigos deixa você entrar. Cada um vale uma vez, e eles <b>não aparecem de novo</b>. Guarde fora do celular.</p>
+    <ul class="rec" id="recLista"></ul>
+    <div class="login-dupla">
+      <button class="btn btn-ghost" type="button" id="recCopiar">Copiar</button>
+      <button class="btn btn-ghost" type="button" id="recBaixar">Baixar</button>
+    </div>
+    <label class="login-check"><input type="checkbox" id="recGuardei"> <span>Já guardei os códigos em um lugar seguro</span></label>
+    <button class="btn btn-primary" type="button" id="recBtn" disabled>Abrir o sistema</button>
+  </div>
+</div>
+
+<script src="assets/vendor/xlsx.full.min.js?v=cc015130aa"></script>
+<script src="assets/vendor/qrcode.js?v=79ec86f828"></script>
+<script src="assets/js/core.js?v=4d3ab45687"></script>
+<script src="assets/js/store.js?v=f9e18d666e"></script>
+<script src="assets/js/ui-lancar.js?v=219c992f9e"></script>
+<script src="assets/js/ui-dash.js?v=5e373cb69d"></script>
+<script src="assets/js/planilha.js?v=1bbd1cdbf7"></script>
+<script src="assets/js/main.js?v=fcdbdbdf6f"></script>
+</body>
+</html>
