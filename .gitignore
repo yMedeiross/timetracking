@@ -44,3 +44,4 @@ public/api/config.php
 
 # Material de referência local (projeto antigo, marca de terceiros)
 _uteis/
+!public/assets/vendor/
