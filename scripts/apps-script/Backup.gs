@@ -1,12 +1,13 @@
 /**
- * Time Tracking — backup diário no Google Drive.
+ * Time Tracking — backup no Google Drive, a cada 3 dias.
  *
- * Roda na conta Google do dono, uma vez por dia:
+ * Roda sozinho na conta Google do dono:
  *  1. chama GET <url>/api/export com o cabeçalho X-Export-Token;
  *  2. grava backup_AAAA-MM-DD.json numa pasta do Drive (mantém os 60 mais recentes);
  *  3. atualiza a planilha "Time Tracking — espelho" (abas Lancamentos, Folgas e Config),
- *     no formato que o botão "Usar Arquivo" do sistema lê depois de baixada como .xlsx;
- *  4. avisa o dono por e-mail se a chamada falhar ou vier vazia.
+ *     no formato que o botão "Juntar planilhas" do sistema lê depois de baixada como .xlsx;
+ *  4. anota cada execução na aba "Registro" da planilha: data, quantidades e resultado;
+ *  5. avisa o dono por e-mail só quando falha.
  *
  * A URL e o token ficam nas Propriedades do script, nunca neste código.
  * Instalação: veja o README.md desta pasta.
@@ -20,40 +21,47 @@
 
 var TT_PASTA_PADRAO = 'Time Tracking — backups';
 var TT_PLANILHA = 'Time Tracking — espelho';
-var TT_MANTER = 60;
+var TT_MANTER = 60;      // arquivos guardados: cerca de 6 meses
+var TT_DIAS = 3;         // intervalo entre os backups
+var TT_ABA_REGISTRO = 'Registro';
 var TT_FUSO = 'America/Sao_Paulo';
 
-/** Função principal: é ela que o gatilho diário chama. */
+/** Função principal: é ela que o gatilho chama. */
 function executarBackup() {
   try {
     var cfg = lerConfiguracao_();
     var dados = buscarExport_(cfg);
     var pasta = obterPasta_(cfg.pasta);
-    var nome = gravarJson_(pasta, dados.texto);
-    for (var i = 0; i < dados.json.usuarios.length; i++) {
-      atualizarEspelho_(pasta, dados.json.usuarios[i], dados.json.usuarios.length > 1);
+    var us = dados.json.usuarios, espelhos = [], i;
+    for (i = 0; i < us.length; i++) {
+      espelhos.push(abrirEspelho_(pasta, us[i], us.length > 1));
+      conferirVazio_(espelhos[i], us[i]); // antes de gravar qualquer coisa
     }
+    var nome = gravarJson_(pasta, dados.texto);
+    for (i = 0; i < us.length; i++) atualizarEspelho_(espelhos[i], us[i]);
     limparAntigos_(pasta);
+    for (i = 0; i < us.length; i++) registrar_(espelhos[i], us[i].entries.length, us[i].folgas.length, 'OK', nome);
     console.log('Backup concluído: ' + nome);
   } catch (e) {
     console.error(e);
+    registrarFalha_(e);
     avisar_(e);
     throw e; // também aparece como falha na lista de execuções
   }
 }
 
-/** Rode uma vez, à mão, para criar o gatilho diário (entre 21h e 22h). */
+/** Rode uma vez, à mão, para criar o gatilho (a cada 3 dias, entre 21h e 22h). Rodar de novo troca o gatilho antigo. */
 function instalarGatilho() {
   lerConfiguracao_(); // falha cedo se faltar URL ou token
   var gatilhos = ScriptApp.getProjectTriggers();
   for (var i = 0; i < gatilhos.length; i++) {
     if (gatilhos[i].getHandlerFunction() === 'executarBackup') ScriptApp.deleteTrigger(gatilhos[i]);
   }
-  ScriptApp.newTrigger('executarBackup').timeBased().everyDays(1).atHour(21).inTimezone(TT_FUSO).create();
-  console.log('Gatilho diário instalado. O backup roda todo dia entre 21h e 22h.');
+  ScriptApp.newTrigger('executarBackup').timeBased().everyDays(TT_DIAS).atHour(21).inTimezone(TT_FUSO).create();
+  console.log('Gatilho instalado. O backup roda a cada ' + TT_DIAS + ' dias, entre 21h e 22h.');
 }
 
-/** Remove o gatilho diário. */
+/** Remove o gatilho. */
 function removerGatilho() {
   var gatilhos = ScriptApp.getProjectTriggers();
   for (var i = 0; i < gatilhos.length; i++) {
@@ -171,26 +179,55 @@ function dataBr_(iso) {
   return p[2] + '/' + p[1] + '/' + p[0];
 }
 
-/**
- * Regrava as três abas com o estado atual.
- * Tudo vai como texto (menos Horas, Minimo e Meta) para o Google não converter
- * datas, horas nem números de processo.
- */
-function atualizarEspelho_(pasta, usuario, varios) {
-  var nome = varios ? TT_PLANILHA + ' — ' + usuario.login : TT_PLANILHA;
-  var ss = obterPlanilha_(pasta, nome, 'TT_PLANILHA_ID_' + usuario.login);
+function abrirEspelho_(pasta, usuario, varios) {
+  return obterPlanilha_(pasta, varios ? TT_PLANILHA + ' — ' + usuario.login : TT_PLANILHA, 'TT_PLANILHA_ID_' + usuario.login);
+}
 
+/** Recusa um backup sem lançamentos quando a planilha tem: algo está errado no sistema. */
+function conferirVazio_(ss, usuario) {
   var abaL = ss.getSheetByName('Lancamentos');
   var tinha = abaL ? Math.max(0, abaL.getLastRow() - 1) : 0;
   if (usuario.entries.length === 0 && tinha > 0) {
     throw new Error('O backup de "' + usuario.login + '" veio sem lançamentos, mas a planilha espelho tem ' + tinha +
       '. A planilha NÃO foi alterada. Confira o sistema antes de qualquer coisa.');
   }
+}
 
+/** Acrescenta uma linha na aba Registro. As linhas antigas nunca são apagadas. */
+function registrar_(ss, lancamentos, folgas, resultado, detalhe) {
+  var aba = ss.getSheetByName(TT_ABA_REGISTRO);
+  if (!aba) {
+    aba = ss.insertSheet(TT_ABA_REGISTRO);
+    aba.appendRow(['Data', 'Lançamentos', 'Folgas', 'Resultado', 'Detalhe']);
+    aba.setFrozenRows(1);
+  }
+  aba.appendRow([Utilities.formatDate(new Date(), TT_FUSO, 'dd/MM/yyyy HH:mm'), lancamentos, folgas, resultado, detalhe]);
+}
+
+/** Anota a falha em toda planilha espelho que já existe. Se nem isso der, fica o e-mail. */
+function registrarFalha_(erro) {
+  try {
+    var props = PropertiesService.getScriptProperties().getProperties();
+    for (var k in props) {
+      if (k.indexOf('TT_PLANILHA_ID_') !== 0) continue;
+      try {
+        if (!DriveApp.getFileById(props[k]).isTrashed()) registrar_(SpreadsheetApp.openById(props[k]), '', '', 'FALHOU', String(erro && erro.message || erro));
+      } catch (e) { console.error('Não foi possível anotar a falha na planilha: ' + e); }
+    }
+  } catch (e) { console.error(e); }
+}
+
+/**
+ * Regrava as três abas de dados com o estado atual.
+ * A aba Registro não é tocada aqui.
+ * Tudo vai como texto (menos Horas, Minimo e Meta) para o Google não converter
+ * datas, horas nem números de processo.
+ */
+function atualizarEspelho_(ss, usuario) {
   var lanc = usuario.entries.map(function (e) {
-    return [dataBr_(e.data), e.inicio, e.fim, Number(e.horas), e.processo, e.atividade, e.subiu ? 'Sim' : 'Não', e.id];
+    return [dataBr_(e.data), e.inicio, e.fim, Number(e.horas), e.processo, e.atividade, e.subiu ? 'Sim' : 'Não', e.id, e.updatedAt ? String(e.updatedAt) : ''];
   });
-  escreverAba_(ss, 'Lancamentos', ['Data', 'Início', 'Fim', 'Horas', 'Processo', 'Atividade', 'Subiu', 'ID'], lanc, [4]);
+  escreverAba_(ss, 'Lancamentos', ['Data', 'Início', 'Fim', 'Horas', 'Processo', 'Atividade', 'Subiu', 'ID', 'Versão'], lanc, [4]);
 
   var folgas = usuario.folgas.map(function (f) { return [dataBr_(f.data), f.motivo]; });
   escreverAba_(ss, 'Folgas', ['Data', 'Motivo'], folgas, []);
@@ -202,7 +239,7 @@ function atualizarEspelho_(pasta, usuario, varios) {
   var abas = ss.getSheets();
   for (var i = 0; i < abas.length; i++) {
     var n = abas[i].getName();
-    if (n !== 'Lancamentos' && n !== 'Folgas' && n !== 'Config' && abas[i].getLastRow() === 0 && ss.getSheets().length > 3) {
+    if (n !== 'Lancamentos' && n !== 'Folgas' && n !== 'Config' && n !== TT_ABA_REGISTRO && abas[i].getLastRow() === 0 && ss.getSheets().length > 3) {
       ss.deleteSheet(abas[i]);
     }
   }
@@ -234,8 +271,8 @@ function avisar_(erro) {
     if (!para) return;
     MailApp.sendEmail(
       para,
-      'Time Tracking — o backup de hoje no Drive falhou',
-      'O backup diário do Time Tracking no Google Drive não foi concluído.\n\n' +
+      'Time Tracking — o backup no Drive falhou',
+      'O backup do Time Tracking no Google Drive não foi concluído.\n\n' +
       'Motivo: ' + (erro && erro.message ? erro.message : String(erro)) + '\n\n' +
       'Os backups anteriores continuam na pasta do Drive. ' +
       'Para tentar de novo, abra o projeto no Apps Script e execute a função executarBackup.'

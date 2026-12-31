@@ -1,10 +1,11 @@
 # Backup no Google Drive (Apps Script)
 
-Este script roda sozinho, uma vez por dia, na sua conta Google. Ele:
+Este script roda sozinho, a cada 3 dias, na sua conta Google. Ele:
 
-- baixa uma cópia completa dos dados do Time Tracking e guarda na pasta **Time Tracking — backups** do seu Drive, com o nome `backup_AAAA-MM-DD.json` (ficam os 60 mais recentes);
+- baixa uma cópia completa dos dados do Time Tracking e guarda na pasta **Time Tracking — backups** do seu Drive, com o nome `backup_AAAA-MM-DD.json` (ficam os 60 mais recentes, cerca de 6 meses);
 - mantém atualizada a planilha **Time Tracking — espelho**, com as abas `Lancamentos`, `Folgas` e `Config`;
-- manda um e-mail para você se o backup do dia falhar ou vier vazio.
+- anota cada execução na aba `Registro` dessa planilha: data, quantidade de lançamentos e folgas, resultado (`OK` ou `FALHOU`) e detalhe. As linhas antigas nunca são apagadas;
+- manda um e-mail para você **só se o backup falhar** ou vier vazio.
 
 É a segunda cópia dos dados, fora do servidor. A terceira é o e-mail diário enviado pelo próprio servidor.
 
@@ -33,16 +34,21 @@ O token é uma senha. Não cole em e-mail, chat nem no código do script.
    Clique em **Salvar propriedades do script**.
 5. Volte ao **Editor**. No seletor de função, no alto, escolha `executarBackup` e clique em **Executar**.
 6. Na primeira vez o Google pede autorização. Clique em **Revisar permissões**, escolha sua conta, depois **Avançado** e **Acessar (nome do projeto)**, e por fim **Permitir**. O script pede acesso ao Drive, às Planilhas, ao envio de e-mail e a chamar o endereço do sistema.
-7. Confira no Drive: deve existir a pasta **Time Tracking — backups** com o arquivo `backup_` do dia e a planilha **Time Tracking — espelho**.
-8. De volta ao editor, escolha a função `instalarGatilho` e clique em **Executar**. A partir daí o backup roda todo dia entre 21h e 22h.
+7. Confira no Drive: deve existir a pasta **Time Tracking — backups** com o arquivo `backup_` do dia e a planilha **Time Tracking — espelho**, com uma linha `OK` na aba `Registro`.
+8. De volta ao editor, escolha a função `instalarGatilho` e clique em **Executar**. A partir daí o backup roda a cada 3 dias, entre 21h e 22h.
 
-Para conferir depois: menu **Acionadores** (o relógio) mostra o gatilho, e **Execuções** mostra o resultado de cada dia.
+Para conferir depois: menu **Acionadores** (o relógio) mostra o gatilho, e **Execuções** mostra o resultado de cada vez. A aba `Registro` da planilha traz o mesmo histórico.
+
+Já usava a versão diária? Cole o `Backup.gs` novo por cima do antigo, salve e execute `instalarGatilho` de novo: ele troca o gatilho.
 
 ## Como restaurar os dados
 
 1. Abra a planilha **Time Tracking — espelho** no Drive.
 2. **Arquivo > Fazer download > Microsoft Excel (.xlsx)**.
-3. No Time Tracking, use **Usar Arquivo** e escolha o arquivo baixado. Isso troca os lançamentos atuais pelos da planilha.
+3. No Time Tracking, clique em **Juntar planilhas** e escolha o arquivo baixado. Um resumo mostra o que vai entrar antes de gravar.
+4. Se o que você procura foi removido no sistema, marque **Trazer de volta** no resumo. Depois clique em **Juntar**.
+
+Juntar só acrescenta ou atualiza: nada do que está no sistema é apagado, e repetir não duplica. As metas (`Config`) não são restauradas.
 
 Para voltar a um dia específico, use o `backup_AAAA-MM-DD.json` daquele dia: ele tem os mesmos dados e pode ser convertido de volta por quem dá suporte ao sistema.
 
