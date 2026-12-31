@@ -9,6 +9,7 @@ Tudo roda com o Node, sem dependências (testado com o Node 26; precisa de `fetc
 | `juntar.test.mjs` | ler, comparar e juntar planilhas sem duplicar nem apagar; fila de duas abas | nada |
 | `arquivos.test.mjs` | versão dos arquivos na URL, ícones e manifesto | nada |
 | `backup.test.mjs` | `scripts/apps-script/Backup.gs` com imitações dos serviços do Google | nada |
+| `filtros.test.mjs` | lista expandida: Total, busca de processo, datas, duplo clique e 5.000 lançamentos | Chrome ou Edge para a parte da tela; não usa PHP |
 | `interface.test.mjs` | a tela de verdade, comparada com o banco: gravação, falta de rede, reenvio, duas abas, dois aparelhos, idênticos, telas e planilha | PHP (como `seguranca`) e Chrome ou Edge (ou `TT_NAVEGADOR`) |
 | `api.test.mjs` | a API HTTP, conforme `docs/api.md` | servidor no ar com banco vazio e as variáveis abaixo; sem `TT_API`, fica pulada |
 | `seguranca.test.mjs` | 2FA, sessão, cookies, limites de tentativa, IP atrás da Cloudflare, cabeçalhos, CSV, bibliotecas | PHP no PATH (ou `TT_PHP`) com openssl, mbstring e pdo_sqlite; sobe o próprio servidor. Sem isso, os testes de servidor ficam pulados |

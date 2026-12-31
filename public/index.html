@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=00c2296f26">
 <link rel="manifest" href="manifest.webmanifest?v=12325f2262">
 <link rel="stylesheet" href="assets/css/tokens.css?v=0c856d9101">
-<link rel="stylesheet" href="assets/css/app.css?v=aed5efcc5a">
+<link rel="stylesheet" href="assets/css/app.css?v=3272df3175">
 </head>
 <body class="boot">
 <nav class="navbar">
@@ -107,8 +107,17 @@
           <div class="seg" id="seg">
             <button type="button" class="on" data-view="dia">Dia</button>
             <button type="button" data-view="mes">Mês</button>
+            <button type="button" data-view="total">Total</button>
           </div>
           <button type="button" class="btn btn-ghost btn-expandir" id="btnExpandir" aria-expanded="false" aria-controls="listaCard"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span>Expandir</span></button>
+        </div>
+        <div class="filtros" id="filtros" role="search" aria-label="Filtrar lançamentos">
+          <div class="field f-proc"><label class="label" for="qProc">Procurar processo</label>
+            <input class="input" type="search" id="qProc" placeholder="Número inteiro ou parte dele" maxlength="120" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></div>
+          <div class="field"><label class="label" for="qDe">De</label><input class="input" type="date" id="qDe"></div>
+          <div class="field"><label class="label" for="qAte">Até</label><input class="input" type="date" id="qAte"></div>
+          <button type="button" class="btn btn-ghost" id="btnLimpar" hidden>Limpar filtros</button>
+          <p class="filtro-info"><span id="filtroInfo" role="status"></span> <button type="button" class="link" id="btnVerFora" hidden></button></p>
         </div>
         <button type="button" class="identicos" id="btnIdenticos" hidden></button>
         <div id="lista" class="dia">
@@ -117,6 +126,7 @@
             <tbody id="tbody"></tbody>
           </table></div>
           <ul class="cards" id="cards"></ul>
+          <button type="button" class="btn btn-ghost mais" id="btnMais" hidden></button>
           <button type="button" class="btn btn-ghost ver-todos" id="btnVerTodos" hidden></button>
         </div>
       </div>
@@ -256,9 +266,9 @@
 
 <script src="assets/vendor/xlsx.full.min.js?v=cc015130aa"></script>
 <script src="assets/vendor/qrcode.js?v=79ec86f828"></script>
-<script src="assets/js/core.js?v=4d3ab45687"></script>
-<script src="assets/js/store.js?v=f9e18d666e"></script>
-<script src="assets/js/ui-lancar.js?v=219c992f9e"></script>
+<script src="assets/js/core.js?v=feb17a63a1"></script>
+<script src="assets/js/store.js?v=386b8e78b0"></script>
+<script src="assets/js/ui-lancar.js?v=49db670cf2"></script>
 <script src="assets/js/ui-dash.js?v=5e373cb69d"></script>
 <script src="assets/js/planilha.js?v=1bbd1cdbf7"></script>
 <script src="assets/js/main.js?v=fcdbdbdf6f"></script>

@@ -202,7 +202,7 @@ async function sair() {
   if (![200, 204, 401].includes(r.status)) { toast('Não foi possível sair: sem resposta do servidor.', true); return; }
   if (!n) { state = estadoVazio(); rev = 0; lsDel(K.state); lsDel(K.rev); lsDel(K.fila); } // nada pendente: não deixa dados no aparelho
   lsSet(K.logado, false);
-  if (!n) { f.proc.value = ''; f.ativ.value = ''; $('#folMotivo').value = ''; editing = null; sug.hidden = true; sug.replaceChildren(); render(); renderDash(); } // nem na página fica rastro dos lançamentos
+  if (!n) { f.proc.value = ''; f.ativ.value = ''; $('#folMotivo').value = ''; editing = null; expandir(false); sug.hidden = true; sug.replaceChildren(); render(); renderDash(); } // nem na página fica rastro dos lançamentos
   pedirLogin();
 }
 

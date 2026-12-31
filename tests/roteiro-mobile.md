@@ -54,6 +54,7 @@ Trechos usados em vários itens:
 6. Remover: o botão pede confirmação (ou oferece desfazer); depois de confirmar, o lançamento some e os totais baixam.
 7. "Subiu": marcar e desmarcar funciona com um toque, o estado continua depois de recarregar e, em **M**, o controle tem área de toque de pelo menos 44 px (ver parte 11).
 8. Trocar entre Dia e Mês e escolher outro dia ou mês pelo título da lista funciona nas três larguras; o seletor nativo de data abre.
+9. Expandir: aparecem Total, a busca de processo e as datas De/Até. Buscar ou preencher uma data passa para Total; **Limpar filtros** volta ao período anterior. Em **M**, tocar em "3× no mês" mostra só aquele processo.
 
 ## 4. Atalhos de duração e Minuto rápido
 

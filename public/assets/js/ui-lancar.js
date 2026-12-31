@@ -74,7 +74,8 @@ function balaoMes(botao, atual, escolher) {
 
 // --- formulário
 const f = { data: $('#fData'), ini: $('#fIni'), fim: $('#fFim'), proc: $('#fProc'), ativ: $('#fAtiv') };
-let editing = null, listView = 'dia';
+let editing = null, listView = 'dia', viewRecolhida = 'dia'; // listView: 'dia' | 'mes' | 'total' (este, só na lista expandida)
+const PARTE = 150; let mostrados = PARTE; // linhas desenhadas por vez: milhares de uma só vez travariam o celular
 
 function sugIni(data) {
   const fins = state.entries.filter(e => e.data === data).map(e => e.fim).sort();
@@ -120,12 +121,13 @@ const pgLancar = $('#page-lancar'), btnExpandir = $('#btnExpandir');
 function expandir(sim) {
   pgLancar.classList.toggle('expandida', sim);
   btnExpandir.setAttribute('aria-expanded', String(sim)); btnExpandir.lastElementChild.textContent = sim ? 'Recolher' : 'Expandir';
+  if (!sim) { zerarFiltros(); trocarPeriodo(viewRecolhida); renderList(); } // busca, datas e Total só existem na lista expandida
   window.scrollTo(0, 0); $('#lista').scrollTop = 0;
 }
 new ResizeObserver(() => document.documentElement.style.setProperty('--nav', $('.navbar').offsetHeight + 'px')).observe($('.navbar')); // o título fixo da lista encosta no topo
 btnExpandir.onclick = () => expandir(!pgLancar.classList.contains('expandida'));
 $('#btnVerTodos').onclick = () => { expandir(true); btnExpandir.focus({ preventScroll: true }); };
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !balao && pgLancar.matches('.active.expandida')) { expandir(false); btnExpandir.focus({ preventScroll: true }); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !balao && pgLancar.matches('.active.expandida')) { expandir(false); btnExpandir.focus({ preventScroll: true }); } });
 $('#btnCancel').onclick = resetForm;
 
 $('#form').onsubmit = ev => {
@@ -220,10 +222,57 @@ f.ativ.onkeydown = e => {
 };
 
 // --- lista
-$('#seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; listView = b.dataset.view;
-  [...$('#seg').children].forEach(x => x.classList.toggle('on', x === b)); render(); };
+function trocarPeriodo(v) {
+  listView = v; mostrados = PARTE; if (v !== 'total') viewRecolhida = v;
+  [...$('#seg').children].forEach(x => { x.classList.toggle('on', x.dataset.view === v); x.setAttribute('aria-pressed', String(x.dataset.view === v)); });
+}
+$('#seg').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.view !== 'total') { q.de.value = q.ate.value = ''; } // dia ou mês escolhido na mão substitui as datas
+  trocarPeriodo(b.dataset.view); periodoAntes = listView; filtrando = temFiltro(); renderList();
+};
+
+// --- filtros da lista expandida: só mudam o que aparece, nunca os dados
+const q = { proc: $('#qProc'), de: $('#qDe'), ate: $('#qAte') };
+let exato = '', periodoAntes = null, saltouEm = 0, timerBusca = 0; // exato: chave do processo aberto pelo duplo clique
+const dataOu = el => dataValida(el.value) ? el.value : '';           // data pela metade ainda não filtra
+const filtros = () => ({ busca: q.proc.value, exato, de: dataOu(q.de), ate: dataOu(q.ate) });
+const temFiltro = () => { const x = filtros(); return !!(chaveProc(x.busca) || x.exato || x.de || x.ate); };
+function zerarFiltros() { clearTimeout(timerBusca); q.proc.value = q.de.value = q.ate.value = ''; exato = ''; periodoAntes = null; filtrando = false; }
+let filtrando = false;
+// ao começar a filtrar, a lista passa para Total: nenhum resultado fica escondido pelo dia ou mês; sem filtro, volta ao que estava
+function filtroMudou(porData) {
+  const tem = temFiltro();
+  if (tem && !filtrando) { periodoAntes = listView; trocarPeriodo('total'); }
+  else if (tem && porData && (dataOu(q.de) || dataOu(q.ate))) trocarPeriodo('total');
+  else if (!tem && filtrando) trocarPeriodo(periodoAntes || viewRecolhida);
+  filtrando = tem; mostrados = PARTE; renderLinhas();
+}
+function limparFiltros() { const p = periodoAntes; zerarFiltros(); trocarPeriodo(p || listView); renderLinhas(); }
+q.proc.oninput = () => { exato = ''; clearTimeout(timerBusca); timerBusca = setTimeout(filtroMudou, 150); };
+q.de.oninput = q.ate.oninput = () => filtroMudou(true);
+$('#btnLimpar').onclick = () => { limparFiltros(); q.proc.focus({ preventScroll: true }); };
+$('#btnVerFora').onclick = () => { trocarPeriodo('total'); renderLinhas(); };
+$('#filtros').onkeydown = e => {
+  if (e.key === 'Escape' && (temFiltro() || q.proc.value)) { e.preventDefault(); limparFiltros(); }
+  else if (e.key === 'Enter' && e.target === q.proc) { clearTimeout(timerBusca); filtroMudou(); }
+};
+// todos os lançamentos de um processo, em todas as datas
+function verProcesso(id) {
+  const e = state.entries.find(x => x.id === id), k = e && chaveProc(e.processo);
+  if (!e || vezesNoTotal(contagens().total, e) < 2 || exato === k) return;
+  const antes = filtrando ? periodoAntes : listView;
+  if (!pgLancar.classList.contains('expandida')) expandir(true);
+  zerarFiltros(); q.proc.value = e.processo; exato = k; periodoAntes = antes; filtrando = true; saltouEm = Date.now();
+  trocarPeriodo('total'); renderLinhas(); window.scrollTo(0, 0); $('#btnLimpar').focus({ preventScroll: true });
+}
+const linhaRepetida = e => !e.target.closest('button, a, input') && e.target.closest('[data-rep]');
+$('#lista').addEventListener('mousedown', e => { if (e.detail > 1 && linhaRepetida(e)) e.preventDefault(); }); // duplo clique sem selecionar texto
+$('#lista').ondblclick = e => { const l = linhaRepetida(e); if (l) verProcesso(l.dataset.rep); };
+
 $('#lista').onclick = e => {
-  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const p = e.target.closest('button[data-proc]'); if (p) { verProcesso(p.dataset.proc); return; }
+  const b = e.target.closest('button[data-act]'); if (!b || Date.now() - saltouEm < 400) return; // o 2º clique de um duplo clique no selo cai na lista nova
   const en = state.entries.find(x => x.id === b.dataset.id); if (!en) return;
   if (b.dataset.act === 'subiu') { salvarLancamento({ ...en, subiu: !en.subiu }); persist(); return; }
   if (b.dataset.act === 'del') {
@@ -231,6 +280,7 @@ $('#lista').onclick = e => {
     removerLancamento(en.id); if (editing === en.id) resetForm(); persist(); toast('Removido');
   } else {
     editing = en.id; f.data.value = en.data; f.ini.value = en.inicio; f.fim.value = en.fim; f.proc.value = en.processo; f.ativ.value = en.atividade;
+    if (pgLancar.classList.contains('expandida')) viewDate = en.data; // a lista ao lado mostra o que está sendo editado
     expandir(false); // a edição precisa do formulário
     $('#formTitle').textContent = 'Editando atividade'; $('#btnSave').textContent = 'Salvar alterações'; $('#btnCancel').hidden = false;
     updDur(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); f.ini.focus({ preventScroll: true });
@@ -241,37 +291,89 @@ const ICON_DEL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" st
 const ICON_OK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
 
 let viewDate = todayIso(); // dia/mês mostrado na lista (independe do formulário)
+// quantas vezes cada processo aparece no dia, no mês e no total; refeito só quando os lançamentos mudam
+let contas = {};
+function contagens() {
+  if (contas.de !== state.entries) contas = { de: state.entries, dia: repetidos(state.entries), mes: repetidos(state.entries, 'mes'), total: repetidos(state.entries, 'total') };
+  return contas;
+}
+const plural = n => `${n.toLocaleString('pt-BR')} lançamento${n === 1 ? '' : 's'}`;
+const somaHoras = es => fmtH(es.reduce((s, e) => s + e.horas, 0));
+
 function renderList() {
-  const d = viewDate, dia = listView === 'dia';
-  const rows = state.entries.filter(e => dia ? e.data === d : e.data.startsWith(d.slice(0, 7)))
-    .sort((a, b) => (b.data + b.inicio).localeCompare(a.data + a.inicio));
-  const tot = rows.reduce((s, e) => s + e.horas, 0);
-  // processo repetido no mês: número em vermelho + quantas vezes. No mesmo dia (possível dobro): a linha inteira em vermelho claro
-  const rep = repetidos(state.entries), repMes = repetidos(state.entries, 'mes');
-  const selo = (n, onde, dica) => n < 2 ? '' : ` <span class="dup-tag" tabindex="0" role="note" aria-label="${dica}" title="${dica}" data-tip="${dica}">${n}× ${onde}</span>`;
-  const processo = (e, n) => { const m = vezesNoMes(repMes, e);
-    return `<span class="${m > 1 ? 'proc-rep' : ''}">${esc(e.processo)}</span>` + selo(m, 'no mês', `Este processo aparece ${m} vezes em ${nomeMes(e.data.slice(0, 7))}.`)
-      + selo(n, 'no dia', `Este processo aparece ${n} vezes neste dia. Confira se não foi lançado em dobro.`); };
-  const cls = (e, n) => [n >= 2 && 'dup', e.id === editing && 'editing'].filter(Boolean).join(' ');
-  const acoes = e => `<button class="btn btn-icon" data-act="edit" data-id="${e.id}" title="Editar" aria-label="Editar">${ICON_EDIT}</button><button class="btn btn-icon" data-act="del" data-id="${e.id}" title="Remover" aria-label="Remover">${ICON_DEL}</button>`;
-  const vazio = `Nenhum lançamento ${dia ? 'neste dia' : 'neste mês'}.`;
-  $('#listTitle').innerHTML = (dia ? `Dia ${br(d).slice(0, 5)}` : `Mês ${br(d).slice(3)}`) + ` · ${fmtH(tot)} <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
-  $('#lista').classList.toggle('dia', dia);
-  // desktop: tabela
-  $('#tbody').innerHTML = rows.length ? rows.map(e => { const n = vezesNoDia(rep, e); return `<tr class="${cls(e, n)}">
-      <td class="c-data">${br(e.data).slice(0, 5)}</td><td class="hora">${e.inicio}–${e.fim}</td><td class="num">${fmtH(e.horas)}</td>
-      <td class="proc">${processo(e, n)}</td><td>${esc(e.atividade)}</td>
-      <td class="sub"><button class="subiu${e.subiu ? ' on' : ''}" data-act="subiu" data-id="${e.id}" aria-pressed="${!!e.subiu}" aria-label="Subiu no sistema: ${e.subiu ? 'sim' : 'não'}" title="${e.subiu ? 'Subiu' : 'Ainda não subiu'}">${ICON_OK}</button></td>
-      <td class="act">${acoes(e)}</td></tr>`; }).join('')
-    : `<tr><td colspan="7" class="empty">${vazio}</td></tr>`;
-  // celular: cartões
-  $('#cards').innerHTML = rows.length ? rows.map(e => { const n = vezesNoDia(rep, e); return `<li class="lanc ${cls(e, n)}">
-      <div class="lanc-top"><span class="lanc-hora"><span class="c-data">${br(e.data).slice(0, 5)} · </span>${e.inicio}–${e.fim}</span><b class="lanc-h">${fmtH(e.horas)}</b></div>
-      <div class="lanc-proc">${processo(e, n)}</div>
-      <div class="lanc-ativ">${esc(e.atividade)}</div>
-      <div class="lanc-acts"><button class="subiu-pill${e.subiu ? ' on' : ''}" data-act="subiu" data-id="${e.id}" aria-pressed="${!!e.subiu}" aria-label="Subiu no sistema: ${e.subiu ? 'sim' : 'não'}">${ICON_OK}<span>${e.subiu ? 'Subiu' : 'Não subiu'}</span></button><span class="grow"></span>${acoes(e)}</div></li>`; }).join('')
-    : `<li class="empty">${vazio}</li>`;
-  renderIdenticos();
-  $('#btnVerTodos').hidden = rows.length <= 5; $('#btnVerTodos').textContent = `Ver todos os ${rows.length} lançamentos`; // telas estreitas (app.css)
+  renderLinhas(); renderIdenticos();
   $('#procList').innerHTML = [...new Set(state.entries.map(e => e.processo))].map(p => `<option value="${esc(p)}">`).join('');
 }
+
+let linhas = [], desenhadas = 0, porMes = new Map(); // o que a lista mostra; desenhado em partes (PARTE)
+function renderLinhas() {
+  const d = viewDate, dia = listView === 'dia', total = listView === 'total', x = filtros(), tem = temFiltro();
+  const trocadas = !!(x.de && x.ate && x.de > x.ate);
+  linhas = trocadas ? [] : filtrarLancamentos(state.entries, { periodo: listView, ref: d, ...x });
+  porMes = new Map();
+  if (total) for (const e of linhas) { const m = e.data.slice(0, 7), t = porMes.get(m) || { n: 0, h: 0 }; t.n++; t.h += e.horas; porMes.set(m, t); }
+
+  const nome = total ? (tem ? 'Filtrado' : 'Todos os meses') : (dia ? `Dia ${br(d).slice(0, 5)}` : `Mês ${br(d).slice(3)}`) + (tem ? ' · filtrado' : '');
+  $('#listTitle').innerHTML = `${nome} · ${somaHoras(linhas)}` + (total ? '' : ' <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>');
+  $('#listTitle').disabled = total;
+  $('#lista').classList.toggle('dia', dia);
+
+  // o que está valendo, em palavras
+  const oProc = x.exato ? ` · só o processo ${q.proc.value}` : chaveProc(x.busca) ? ` · processo com “${x.busca.trim()}”` : '';
+  const quando = x.de && x.ate ? `de ${br(x.de)} até ${br(x.ate)}` : x.de ? `a partir de ${br(x.de)}` : x.ate ? `até ${br(x.ate)}` : total ? 'em todos os meses' : dia ? `em ${br(d)}` : `em ${nomeMes(d.slice(0, 7))}`;
+  $('#filtroInfo').textContent = trocadas ? 'A data “De” é depois da data “Até”. Corrija uma das duas.' : `${plural(linhas.length)} · ${somaHoras(linhas)} · ${quando}${oProc}`;
+  $('#filtroInfo').classList.toggle('erro', trocadas);
+  [q.de, q.ate].forEach(i => { i.classList.toggle('invalid', trocadas); i.setAttribute('aria-invalid', String(trocadas)); });
+  $('#btnLimpar').hidden = !tem;
+  const fora = tem && !total ? filtrarLancamentos(state.entries, { ...x }).length - linhas.length : 0;
+  $('#btnVerFora').hidden = !fora; $('#btnVerFora').textContent = `Há mais ${fora.toLocaleString('pt-BR')} em outras datas. Ver em todos os meses`;
+
+  const vazio = trocadas ? 'Corrija as datas para ver os lançamentos.' : tem ? `Nenhum lançamento encontrado ${quando}${oProc}.` : total ? 'Nenhum lançamento ainda.' : `Nenhum lançamento ${dia ? 'neste dia' : 'neste mês'}.`;
+  $('#tbody').innerHTML = linhas.length ? '' : `<tr><td colspan="7" class="empty">${esc(vazio)}</td></tr>`;
+  $('#cards').innerHTML = linhas.length ? '' : `<li class="empty">${esc(vazio)}</li>`;
+  desenhadas = 0; desenharAte(mostrados);
+  $('#btnVerTodos').hidden = linhas.length <= 5; $('#btnVerTodos').textContent = `Ver todos os ${linhas.length} lançamentos`; // telas estreitas (app.css)
+}
+
+function desenharAte(fim) {
+  const parte = linhas.slice(desenhadas, fim), rep = contagens(), total = listView === 'total', comTotal = total || temFiltro();
+  // processo repetido no mês: número em vermelho + quantas vezes. No mesmo dia (possível dobro): a linha inteira em vermelho claro
+  const selo = (e, n, onde, dica, cls = '') => n < 2 ? '' : ` <button type="button" class="dup-tag${cls}" data-proc="${e.id}" aria-label="${dica} Ver todos." title="${dica} Clique para ver todos.">${n}× ${onde}</button>`;
+  const processo = e => {
+    const n = vezesNoDia(rep.dia, e), m = vezesNoMes(rep.mes, e), t = vezesNoTotal(rep.total, e);
+    return `<span class="${m > 1 ? 'proc-rep' : ''}">${esc(e.processo)}</span>` + selo(e, m, 'no mês', `Este processo aparece ${m} vezes em ${nomeMes(e.data.slice(0, 7))}.`)
+      + selo(e, n, 'no dia', `Este processo aparece ${n} vezes neste dia. Confira se não foi lançado em dobro.`)
+      + (comTotal && t > m ? selo(e, t, 'no total', `Este processo aparece ${t} vezes somando todos os meses.`, ' neutro') : '');
+  };
+  const cls = e => [vezesNoDia(rep.dia, e) >= 2 && 'dup', e.id === editing && 'editing'].filter(Boolean).join(' ');
+  const abre = e => vezesNoTotal(rep.total, e) > 1 ? ` data-rep="${e.id}" title="Clique duas vezes para ver todos os lançamentos deste processo"` : '';
+  const acoes = e => `<button class="btn btn-icon" data-act="edit" data-id="${e.id}" title="Editar" aria-label="Editar">${ICON_EDIT}</button><button class="btn btn-icon" data-act="del" data-id="${e.id}" title="Remover" aria-label="Remover">${ICON_DEL}</button>`;
+  let mes = desenhadas ? linhas[desenhadas - 1].data.slice(0, 7) : '', tabela = '', cartoes = '';
+  for (const e of parte) {
+    const m = e.data.slice(0, 7);
+    if (total && m !== mes) {
+      mes = m; const t = porMes.get(m), txt = `<b>${nomeMes(m)}</b> <span>${plural(t.n)} · ${fmtH(t.h)}</span>`;
+      tabela += `<tr class="mes-cab"><th colspan="7" scope="rowgroup">${txt}</th></tr>`; cartoes += `<li class="mes-cab">${txt}</li>`;
+    }
+    // desktop: tabela
+    tabela += `<tr class="${cls(e)}"${abre(e)}>
+      <td class="c-data">${br(e.data).slice(0, 5)}</td><td class="hora">${e.inicio}–${e.fim}</td><td class="num">${fmtH(e.horas)}</td>
+      <td class="proc">${processo(e)}</td><td>${esc(e.atividade)}</td>
+      <td class="sub"><button class="subiu${e.subiu ? ' on' : ''}" data-act="subiu" data-id="${e.id}" aria-pressed="${!!e.subiu}" aria-label="Subiu no sistema: ${e.subiu ? 'sim' : 'não'}" title="${e.subiu ? 'Subiu' : 'Ainda não subiu'}">${ICON_OK}</button></td>
+      <td class="act">${acoes(e)}</td></tr>`;
+    // celular: cartões
+    cartoes += `<li class="lanc ${cls(e)}"${abre(e)}>
+      <div class="lanc-top"><span class="lanc-hora"><span class="c-data">${br(e.data).slice(0, 5)} · </span>${e.inicio}–${e.fim}</span><b class="lanc-h">${fmtH(e.horas)}</b></div>
+      <div class="lanc-proc">${processo(e)}</div>
+      <div class="lanc-ativ">${esc(e.atividade)}</div>
+      <div class="lanc-acts"><button class="subiu-pill${e.subiu ? ' on' : ''}" data-act="subiu" data-id="${e.id}" aria-pressed="${!!e.subiu}" aria-label="Subiu no sistema: ${e.subiu ? 'sim' : 'não'}">${ICON_OK}<span>${e.subiu ? 'Subiu' : 'Não subiu'}</span></button><span class="grow"></span>${acoes(e)}</div></li>`;
+  }
+  $('#tbody').insertAdjacentHTML('beforeend', tabela); $('#cards').insertAdjacentHTML('beforeend', cartoes);
+  desenhadas += parte.length;
+  const faltam = linhas.length - desenhadas, b = $('#btnMais');
+  b.hidden = !faltam; b.textContent = `Mostrar mais (faltam ${faltam.toLocaleString('pt-BR')})`;
+  vigia.unobserve(b); if (faltam) vigia.observe(b); // observar de novo avisa outra vez se o botão ainda estiver à vista
+}
+function mostrarMais() { mostrados = desenhadas + PARTE; desenharAte(mostrados); }
+const vigia = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) mostrarMais(); }, { rootMargin: '600px' });
+$('#btnMais').onclick = mostrarMais;

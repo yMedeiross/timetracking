@@ -70,11 +70,20 @@ const semServidor = (protocolo, status, json) => protocolo === 'file:' || ([404,
 
 /* ================= Processo repetido ================= */
 // chave de comparação do nº do processo: minúsculas, só letras e dígitos
-const chaveProc = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const chavesProc = new Map(); // o mesmo texto é consultado muitas vezes ao desenhar a lista
+function chaveProc(s) {
+  const t = String(s ?? ''); let k = chavesProc.get(t);
+  if (k === undefined) {
+    k = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (chavesProc.size > 20000) chavesProc.clear();
+    chavesProc.set(t, k);
+  }
+  return k;
+}
 // contagem de lançamentos por "período|chaveProc(processo)" — 2 ou mais = repetido no dia (possível dobro) ou no mês
 const SEM_PROCESSO = 'semprocesso'; // "(sem processo)", posto na importação quando a célula está vazia: não é um processo
 function repetidos(entries, periodo = 'dia') {
-  const m = new Map(), corte = periodo === 'mes' ? 7 : 10;
+  const m = new Map(), corte = { total: 0, mes: 7 }[periodo] ?? 10;
   for (const e of entries) {
     const k = chaveProc(e.processo);
     if (e.deleted || !k || k === SEM_PROCESSO) continue;
@@ -85,6 +94,18 @@ function repetidos(entries, periodo = 'dia') {
 }
 const vezesNoDia = (rep, e) => rep.get(e.data + '|' + chaveProc(e.processo)) || 0;
 const vezesNoMes = (rep, e) => rep.get(e.data.slice(0, 7) + '|' + chaveProc(e.processo)) || 0;
+const vezesNoTotal = (rep, e) => rep.get('|' + chaveProc(e.processo)) || 0;
+
+/* Lançamentos mostrados na lista, do mais recente para o mais antigo. Só leitura: não altera "entries".
+   periodo: 'dia' | 'mes' | 'total', com "ref" (AAAA-MM-DD) dizendo qual dia ou mês;
+   busca: parte do número do processo, sem ligar para pontuação; exato: chaveProc de um único processo;
+   de, ate: datas, inclusive (vazias = sem limite). Tudo se combina. */
+function filtrarLancamentos(entries, { periodo = 'total', ref = '', busca = '', exato = '', de = '', ate = '' } = {}) {
+  const inicio = periodo === 'dia' ? ref : periodo === 'mes' ? ref.slice(0, 7) : '', q = chaveProc(busca);
+  return entries.filter(e => !e.deleted && e.data.startsWith(inicio) && (!de || e.data >= de) && (!ate || e.data <= ate)
+    && (exato ? chaveProc(e.processo) === exato : !q || chaveProc(e.processo).includes(q)))
+    .sort((a, b) => { const x = a.data + a.inicio, y = b.data + b.inicio; return x < y ? 1 : x > y ? -1 : 0; });
+}
 
 /* ================= Juntar planilhas (parte pura) ================= */
 const dataValida = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return !!m && +m[1] >= 1900 && iso(new Date(+m[1], m[2] - 1, +m[3])) === s; };
@@ -231,4 +252,4 @@ function exemplos(hoje) {
 }
 
 if (typeof module === 'object' && module.exports) module.exports = { pad, iso, br, todayIso, toMin, fromMin, fmtH, pascoa, feriados, diasUteis, toDate, addDays, segunda, calcKpis, parseDur, semServidor,
-  dataValida, limparTexto, chaveLanc, idDoConteudo, planejarJuncao, gruposIdenticos, unirFilas, chaveProc, repetidos, vezesNoDia, vezesNoMes, horasDe, idValido, semHoras, contarFila, montarLote, aplicarSync, exemplos };
+  dataValida, limparTexto, chaveLanc, idDoConteudo, planejarJuncao, gruposIdenticos, unirFilas, chaveProc, repetidos, vezesNoDia, vezesNoMes, vezesNoTotal, filtrarLancamentos, horasDe, idValido, semHoras, contarFila, montarLote, aplicarSync, exemplos };
