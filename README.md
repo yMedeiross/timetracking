@@ -38,9 +38,7 @@ Projeto full stack em PHP, MySQL e JavaScript puro, da interface à publicação
 
 </div>
 
-<!-- IMAGEM DE CAPA: quando existir, salve em docs/images/ e troque este comentário por:
-<p align="center"><img src="docs/images/capa.png" alt="Dashboard do Time Tracking" width="100%"></p>
--->
+<p align="center"><img src="docs/images/dashboard.png" alt="Dashboard do Time Tracking, com horas do mês, metas, calendário e gráfico da semana" width="100%"></p>
 
 <details>
 <summary><b>📑 Índice</b></summary>
@@ -73,17 +71,20 @@ O **Time Tracking** nasceu dessa necessidade real e responde a essas perguntas n
 | | |
 |---|---|
 | **⏰ Registro rápido**<br>Data, horário, processo e atividade, com atalhos de duração e sugestões do que já foi usado. | **🎯 Meta que se ajusta**<br>Calcula feriados, aceita folgas e redistribui as horas pelos dias úteis restantes. |
-| **📊 Dashboard**<br>Horas feitas contra o mínimo e a meta, média necessária, horas a repor, calendário e gráfico da semana. | **🔔 Menos erros**<br>Avisa quando horários se sobrepõem e sinaliza processos repetidos no mesmo dia. |
-| **📱 Celular e computador**<br>O layout se adapta à tela. Com o sistema já aberto, dá para lançar sem internet e enviar depois. | **📗 Dados portáteis**<br>Importa e exporta Excel e exporta CSV. |
-
-<!-- TELAS: quando existirem, salve em docs/images/ e troque este comentário por:
+| **📊 Dashboard**<br>Horas feitas contra o mínimo e a meta, média necessária, horas a repor, calendário e gráfico da semana. | **🔔 Menos erros**<br>Avisa quando horários se sobrepõem e destaca processos repetidos no dia e no mês. |
+| **📱 Celular e computador**<br>O layout se adapta à tela. Com o sistema já aberto, dá para lançar sem internet e enviar depois. | **📗 Dados portáteis**<br>Baixa o mês em Excel e junta planilhas sem duplicar, com um resumo antes de confirmar. |
 
 ### 🎬 Telas do sistema
 
-| Lançar horas | Dashboard | Celular |
-|:---:|:---:|:---:|
-| <img src="docs/images/lancar.png" alt="Tela de lançamento de horas"> | <img src="docs/images/dashboard.png" alt="Dashboard mensal"> | <img src="docs/images/celular.png" alt="Sistema no celular"> |
--->
+<p align="center"><img src="docs/images/lancar.png" alt="Tela de lançamento de horas, com o formulário e a lista do dia" width="100%"></p>
+
+<p align="center">
+  <img src="docs/images/celular-lancar.png" alt="Lançamento de horas no celular" width="38%">
+  &nbsp;&nbsp;
+  <img src="docs/images/celular-dashboard.png" alt="Dashboard no celular" width="38%">
+</p>
+
+<p align="center"><sub>Imagens com dados fictícios.</sub></p>
 
 ## 🧰 Tecnologias
 
@@ -131,7 +132,7 @@ O sistema guarda números de processo e descrições de trabalho, por isso a seg
 | 👥 **Descoberta de usuários** | A mesma mensagem de erro e o mesmo cálculo de hash, exista ou não o login |
 | 💾 **Vazamento do banco** | Segredo do 2FA cifrado com AES-256-GCM e códigos de recuperação guardados só como hash |
 | 📂 **Exposição de arquivos** | Configuração, código interno e arquivos ocultos bloqueados no Apache; credenciais fora do Git |
-| 📄 **Fórmulas em CSV** | Textos que começam como fórmula são neutralizados antes da exportação |
+| 📄 **Fórmulas em planilhas** | Textos exportados nunca são executados como fórmula |
 
 ### 🧪 Testes de ataque
 
@@ -158,7 +159,7 @@ O sistema foi publicado em uma hospedagem compartilhada real, sem acesso root ne
 - 🐬 **MySQL:** estrutura em [database/schema.sql](database/schema.sql), com índices, `utf8mb4` e migrações versionadas, importada pelo phpMyAdmin.
 - 📤 **FTP automatizado:** o [script de publicação](scripts/deploy.mjs) usa conexão criptografada (FTPS), compara o SHA-256 de cada arquivo e envia só o que mudou. Tem modo de simulação e nunca toca na configuração do servidor.
 - 🪶 **Apache:** HTTPS forçado, cabeçalhos de segurança, regras de cache e bloqueio de arquivos sensíveis por `.htaccess`.
-- 📦 **Backups:** cópia diária no banco por 90 dias, envio por e-mail e uma rotina opcional para o Google Drive.
+- 📦 **Backups:** cópia diária no banco por 90 dias, envio por e-mail e uma rotina opcional que copia tudo para o Google Drive a cada 3 dias.
 
 ## ⚡ Otimização
 
@@ -166,7 +167,7 @@ A primeira versão era um único arquivo HTML com estilos, scripts e fontes embu
 
 | | Primeira versão | Versão atual |
 |---|---|---|
-| Arquivo HTML | 172,7 KB | **15,4 KB (91% menor)** |
+| Arquivo HTML | 172,7 KB | **17,2 KB (90% menor)** |
 | Fontes | embutidas em Base64 | WOFF2 separadas, com cache de 1 ano |
 | CSS e JavaScript | dentro do HTML | arquivos por responsabilidade, revalidados a cada visita |
 
@@ -183,7 +184,7 @@ CSS, scripts e fontes agora são carregados à parte e aproveitados pelo cache. 
 
 - [ ] Minificar CSS e JavaScript e ativar a compressão no servidor
 - [ ] Tela para editar metas, feriados e atividades
-- [ ] Adicionar imagens e vídeo de demonstração
+- [ ] Adicionar vídeo de demonstração
 
 ## 🏠 Como usar
 
