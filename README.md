@@ -151,7 +151,7 @@ O gerador de códigos do 2FA também foi conferido com vetores oficiais da RFC 6
 
 O sistema foi publicado em uma hospedagem compartilhada real, sem acesso root nem Docker, que é o cenário de muitas pequenas empresas.
 
-- 🧭 **cPanel:** subdomínio, conta FTP restrita à pasta do sistema, banco MySQL e tarefa agendada.
+- 🧭 **cPanel:** subdomínio, conta FTP restrita à pasta do sistema, banco MySQL e suporte a tarefas agendadas.
 - 🐬 **MySQL:** estrutura em [database/schema.sql](database/schema.sql), com índices, `utf8mb4` e migrações versionadas, importada pelo phpMyAdmin.
 - 📤 **FTP automatizado:** o [script de publicação](scripts/deploy.mjs) usa conexão criptografada (FTPS), compara o SHA-256 de cada arquivo e envia só o que mudou. Tem modo de simulação e nunca toca na configuração do servidor.
 - 🪶 **Apache:** HTTPS forçado, cabeçalhos de segurança, regras de cache e bloqueio de arquivos sensíveis por `.htaccess`.
