@@ -97,6 +97,52 @@ describe('lista expandida', { skip: EXE ? false : 'precisa do Chrome ou do Edge 
     assert.equal(await pg.js('state.entries.find(e => e.id === "filtro-01").subiu'), false, 'dois cliques: marcou e desmarcou');
   });
 
+  // dois cliques no mesmo ponto da tela, com "ms" entre eles, como faz um mouse de verdade
+  const doisCliques = async (sel, ms, dx) => {
+    const p = await pg.js(`(() => { const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: b.x + ${dx ?? 'b.width / 2'}, y: b.y + b.height / 2 }; })()`);
+    for (const clickCount of [1, 2]) {
+      for (const type of ['mousePressed', 'mouseReleased']) await pg.cmd('Input.dispatchMouseEvent', { type, ...p, button: 'left', clickCount });
+      if (clickCount === 1) await new Promise(r => setTimeout(r, ms));
+    }
+  };
+  const estado = () => pg.js('({ aberta: pgLancar.classList.contains("expandida"), busca: qProc.value, subiu: state.entries.find(e => e.id === "filtro-01").subiu, n: state.entries.length })');
+
+  for (const ms of [30, 100, 150, 300]) test(`Subiu: dois cliques com ${ms} ms marcam e desmarcam, sem abrir o filtro`, async () => {
+    for (const [largura, lista] of [[1366, '#tbody'], [375, '#cards']]) {
+      await pg.tamanho(largura, 812); const sel = `${lista} [data-id="filtro-01"][data-act="subiu"]`;
+      await pg.js(`document.querySelector('${sel}').scrollIntoView({ block: 'center' }); cliques = 0; $('#lista').addEventListener('click', contar = () => cliques++, true)`);
+      for (let i = 0; i < 6; i++) { // no centro e na borda do botão
+        await doisCliques(sel, ms, i % 2 ? 2 : undefined);
+        assert.deepEqual(await estado(), { aberta: false, busca: '', subiu: false, n: 7 }, `${lista}, vez ${i + 1}`);
+      }
+      assert.equal(await pg.js('$("#lista").removeEventListener("click", contar, true); cliques'), 12);
+    }
+  });
+
+  test('Subiu muda no lugar: mesma linha, foco, texto para leitor de tela, nas duas listas', async () => {
+    await pg.js('linha1 = document.querySelector("#tbody tr[data-rep]"); titulo1 = listTitle.textContent; versao1 = state.entries.find(e => e.id === "filtro-01").updatedAt; linha1.querySelector(".subiu").focus()');
+    await pg.tecla('Enter');
+    const ver = () => pg.js('({ mesma: linha1 === document.querySelector("#tbody tr[data-rep]"), foco: document.activeElement === linha1.querySelector(".subiu"), botoes: [...document.querySelectorAll("#lista [data-id=\'filtro-01\'][data-act=subiu]")].map(b => [b.classList.contains("on"), b.getAttribute("aria-pressed"), b.getAttribute("aria-label"), b.title, b.textContent].join("|")) })');
+    assert.deepEqual(await ver(), { mesma: true, foco: true, botoes: ['true|true|Subiu no sistema: sim|Subiu|', 'true|true|Subiu no sistema: sim||Subiu'] });
+    assert.equal(await pg.js('listTitle.textContent === titulo1 && state.entries.find(e => e.id === "filtro-01").updatedAt > versao1'), true);
+    await pg.tecla('Enter'); assert.deepEqual((await ver()).botoes, ['false|false|Subiu no sistema: não|Ainda não subiu|', 'false|false|Subiu no sistema: não||Não subiu']);
+    const html = 'document.querySelector("#tbody").innerHTML + document.querySelector("#cards").innerHTML';
+    await pg.tecla('Enter'); assert.equal(await pg.js(`(() => { const a = ${html}; render(); return a === ${html}; })()`), true, 'igual à lista desenhada do zero');
+  });
+
+  test('editar e apagar: o segundo clique não abre filtro nem age em outro lançamento', async () => {
+    for (const ms of [30, 100, 150, 300]) {
+      await pg.js('resetForm(); expandir(true); trocarPeriodo("total"); renderLinhas(); window.scrollTo(0, 0)');
+      await doisCliques('#tbody [data-id="filtro-01"][data-act="edit"]', ms);
+      assert.deepEqual(await estado(), { aberta: false, busca: '', subiu: false, n: 7 }, 'editar, ' + ms); assert.equal(await pg.js('editing'), 'filtro-01');
+      await pg.js('resetForm(); pedidos = 0; confirm = () => { pedidos++; return false; }; expandir(true); trocarPeriodo("total"); renderLinhas(); window.scrollTo(0, 0)');
+      await doisCliques('#tbody [data-id="filtro-01"][data-act="del"]', ms); assert.deepEqual(await estado(), { aberta: true, busca: '', subiu: false, n: 7 }, 'desistir de apagar, ' + ms);
+      await pg.js('confirm = () => { pedidos++; return true; }; pedidos = 0'); await doisCliques('#tbody [data-id="filtro-01"][data-act="del"]', ms);
+      assert.deepEqual(await pg.js('({ pedidos, n: state.entries.length, busca: qProc.value })'), { pedidos: 1, n: 6, busca: '' }, 'apagar, ' + ms);
+      await pg.js(`salvarLancamento({ id: 'filtro-01', data: '2026-03-10', inicio: '09:00', fim: '09:30', processo: '${A}', atividade: 'Ação 01', subiu: false }); persist()`);
+    }
+  });
+
   test('selos: mês do lançamento, total e abertura por teclado', async () => {
     await pg.clicar('#btnExpandir'); await pg.clicar('[data-view="total"]');
     assert.deepEqual(await pg.js('[...document.querySelectorAll("#tbody tr:not(.mes-cab)")].map(t => [...t.querySelectorAll(".dup-tag")].map(x => x.textContent).join())'),
