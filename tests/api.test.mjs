@@ -339,7 +339,8 @@ describe('API', { skip, concurrency: false }, () => {
 
     test('since maior que o rev do servidor não quebra', async () => {
       const j = ok(await sync({ since: rev + 1000 }));
-      assert.deepEqual(j.entries, []);
+      // banco restaurado: since à frente do servidor vale como 0 e volta tudo
+      assert.ok(j.entries.length > 0);
       assert.equal(j.rev, rev);
     });
   });

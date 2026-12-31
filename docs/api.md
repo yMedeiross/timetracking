@@ -120,7 +120,7 @@ Corpo: `{ "token": "<setup_token do config.php>", "login": "…", "senha": "…"
 ## Detalhes que fecham o contrato
 
 - **Confirmação do sync**: a resposta traz tudo com `rev > since` e também a versão guardada de todo registro enviado que perdeu o conflito, mesmo com `rev <= since`. Em qualquer `200`, o cliente tira da fila o que mandou naquele pedido.
-- **`rev`**: contador por usuário; só anda quando algo é gravado.
+- **`rev`**: contador por usuário; só anda quando algo é gravado. Um `since` maior que o `rev` do servidor (banco restaurado) vale como 0: volta tudo.
 - **Config**: mesma regra de conflito. Antes da primeira gravação: `{ "minimo": 120, "meta": 140, "nome": "", "updatedAt": 0 }`.
 - **Tipos estritos** na resposta: `subiu` e `deleted` booleanos, `updatedAt` número. Banco em `utf8mb4`.
 - **Limite de 2000**: conta `entries` + `folgas` do pedido; o `413` vem antes da validação. O cliente envia filas grandes em lotes de até 1000.
