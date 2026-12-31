@@ -44,7 +44,7 @@ describe('lista expandida', { skip: EXE ? false : 'precisa do Chrome ou do Edge 
     await pg.js(`(() => { expandir(false); trocarPeriodo('dia'); state.entries = []; const add = (id, data, inicio, processo) => salvarLancamento({ id: 'filtro-' + id, data, inicio, fim: inicio.slice(0, 2) + ':30', processo, atividade: 'Ação ' + id, subiu: false });
       add('01', '2026-03-10', '09:00', '${A}'); add('02', '2026-03-10', '10:00', 'UNICO-<b>1</b>'); add('03', '2026-03-02', '09:00', '00011111120260000001');
       add('04', '2026-02-20', '09:00', '${A}'); add('05', '2025-12-31', '09:00', '${A}'); add('06', '2025-12-31', '10:00', 'OUTRO'); add('07', '2026-02-20', '11:00', 'OUTRO');
-      saltouEm = 0; viewDate = '2026-03-10'; persist(); window.scrollTo(0, 0); })()`);
+      viewDate = '2026-03-10'; persist(); window.scrollTo(0, 0); })()`);
   });
   const ids = () => pg.js('[...document.querySelectorAll("#tbody [data-act=edit]")].map(b => b.dataset.id.slice(-2)).join()');
   const txt = s => pg.js(`document.querySelector(${JSON.stringify(s)}).textContent`);
