@@ -5,7 +5,7 @@
  *   node scripts/criar-usuario.mjs https://endereco-do-sistema
  *
  * O setup_token é lido de _uteis/config-servidor/config.php (a cópia local do config.php do servidor;
- * outro caminho pode vir no segundo argumento). A senha é digitada sem aparecer na tela.
+ * outro caminho pode vir no segundo argumento). A senha aparece como asteriscos.
  */
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -26,14 +26,18 @@ try { token = readFileSync(arquivo, 'utf8').match(/^\s*'setup_token'\s*=>\s*'([^
 if (!token) sair(`o setup_token está vazio em ${arquivo}.`);
 
 const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
-let oculto = false;
+let oculto = false, rotulo = '';
 const escrever = rl._writeToOutput?.bind(rl);
-if (escrever) rl._writeToOutput = s => { if (!oculto) escrever(s); };
+// na senha, cada caractere digitado aparece como asterisco
+if (escrever) rl._writeToOutput = s => {
+  if (!oculto) escrever(s);
+  else if (!/[\r\n]/.test(s)) process.stdout.write(`\r\x1b[K${rotulo}${'*'.repeat([...rl.line].length)}`);
+};
 const linhas = [], espera = [];
 rl.on('line', l => (espera.length ? espera.shift()(l) : linhas.push(l)));
 rl.on('close', () => { while (espera.length) espera.shift()(null); });
 const perguntar = async (texto, esconder = false) => {
-  process.stdout.write(texto); oculto = esconder;
+  process.stdout.write(texto); oculto = esconder; rotulo = texto; rl.setPrompt(texto);
   const r = linhas.length ? linhas.shift() : await new Promise(ok => espera.push(ok));
   oculto = false; if (esconder) process.stdout.write('\n');
   if (r === null) sair('cancelado.');
@@ -43,7 +47,7 @@ const perguntar = async (texto, esconder = false) => {
 console.log(`Criar o primeiro usuário em ${base.href}\n`);
 const login = (await perguntar('Login (3 a 40 letras, números, ponto, hífen ou _): ')).trim().toLowerCase();
 if (!/^[a-z0-9._-]{3,40}$/.test(login)) sair('login fora do formato.');
-const senha = await perguntar('Senha (10 a 72 caracteres, não aparece na tela): ', true);
+const senha = await perguntar('Senha (10 a 72 caracteres): ', true);
 if ([...senha].length < 10 || Buffer.byteLength(senha) > 72) sair('a senha precisa ter de 10 a 72 caracteres.');
 if (await perguntar('Repita a senha: ', true) !== senha) sair('as senhas não conferem.');
 rl.close();
