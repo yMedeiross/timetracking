@@ -24,56 +24,39 @@ function toWorkbook(s) {
   wb.Sheets.Lancamentos['!cols'] = [{ wch: 11 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 28 }, { wch: 60 }, { wch: 6 }, { wch: 38 }];
   return XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
 }
+const horasMes = (v, padrao) => { const n = Number(v); return n >= 1 && n <= 744 ? n : padrao; }; // limite do servidor: 1 a 744
+// lê a planilha e já devolve só o que o servidor aceita (docs/api.md): id válido, fim depois do início, textos dentro do limite.
+// "ignorados" = linhas descartadas por estarem sem data ou com horário inválido
 function fromWorkbook(buf) {
   const wb = XLSX.read(buf, { type: 'array', cellDates: true });
   const rows = n => wb.Sheets[n] ? XLSX.utils.sheet_to_json(wb.Sheets[n], { raw: true }) : [];
-  const entries = rows('Lancamentos').map(r => {
-    const e = { id: String(r.ID || crypto.randomUUID()), data: normData(r.Data), inicio: normHora(r['Início']), fim: normHora(r.Fim),
-      processo: String(r.Processo ?? ''), atividade: String(r.Atividade ?? ''), subiu: r.Subiu === true || /^s/i.test(String(r.Subiu ?? '')) };
-    e.horas = e.inicio && e.fim ? (toMin(e.fim) - toMin(e.inicio)) / 60 : Number(r.Horas) || 0;
+  const vistos = new Set();
+  const todas = rows('Lancamentos').map(r => {
+    let id = String(r.ID ?? '').trim();
+    if (!idValido(id) || vistos.has(id)) id = uid();
+    vistos.add(id);
+    const e = { id, data: normData(r.Data), inicio: normHora(r['Início']), fim: normHora(r.Fim),
+      processo: String(r.Processo ?? '').trim().slice(0, 120) || '(sem processo)', atividade: String(r.Atividade ?? '').trim().slice(0, 300) || '(sem atividade)',
+      subiu: r.Subiu === true || /^s/i.test(String(r.Subiu ?? '')) };
+    e.horas = horasDe(e);
     return e;
-  }).filter(e => e.data);
-  const folgas = rows('Folgas').map(r => ({ data: normData(r.Data), motivo: String(r.Motivo ?? '') })).filter(f => f.data);
+  });
+  const entries = todas.filter(e => e.data && e.horas > 0);
+  const folgas = new Map(rows('Folgas').map(r => ({ data: normData(r.Data), motivo: String(r.Motivo ?? '').trim().slice(0, 200) })).filter(f => f.data).map(f => [f.data, f]));
   const c = rows('Config')[0] || {};
-  return { entries, folgas, config: { minimo: Number(c.Minimo) || 120, meta: Number(c.Meta) || 140 } };
-}
-// une dois estados por id (evita perder lançamentos se uma gravação anterior falhou)
-function merge(a, b) {
-  const byId = new Map(a.entries.map(e => [e.id, e])); b.entries.forEach(e => byId.set(e.id, e));
-  const fol = new Map(a.folgas.map(f => [f.data, f])); b.folgas.forEach(f => fol.set(f.data, f));
-  return { entries: [...byId.values()], folgas: [...fol.values()], config: b.config };
+  return { entries, folgas: [...folgas.values()], config: { minimo: horasMes(c.Minimo, 120), meta: horasMes(c.Meta, 140) }, ignorados: todas.length - entries.length };
 }
 
-
-/* ================= Backup ================= */
-async function backup() {
-  const n = new Date(), name = `${iso(n)}_${pad(n.getHours())}h${pad(n.getMinutes())}.xlsx`, data = toWorkbook(state);
-  try {
-    if (dir) { await writeFile(await dir.getDirectoryHandle('backups', { create: true }), name, data); toast(`Backup salvo: backups/${name}`); }
-    else download(new Blob([data]), name);
-    lsSet('horasadv.lastBackup', iso(n));
-  } catch (e) { console.error(e); toast('Falha no backup: ' + e.message, true); }
-}
-const modal = $('#modal');
-function checkBackup(force) {
-  const n = new Date();
-  if (force || (n.getHours() >= 17 && lsGet('horasadv.lastPrompt', '') !== iso(n) && lsGet('horasadv.lastBackup', '') !== iso(n))) {
-    lsSet('horasadv.lastPrompt', iso(n)); modal.hidden = false; $('#mBackup').focus();
-  }
-}
-$('#mBackup').onclick = async () => { modal.hidden = true; await backup(); };
-$('#mLater').onclick = () => modal.hidden = true;
-modal.onkeydown = e => { if (e.key === 'Escape') modal.hidden = true; };
-
-/* ================= Salvar / Usar arquivo ================= */
+/* ================= Salvar / Usar arquivo / Juntar ================= */
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const semXlsx = () => window.XLSX ? false : (toast('A biblioteca de planilha não carregou. Recarregue a página e tente de novo.', true), true);
 $('#btnSaveFile').onclick = () => {
-  if (!window.XLSX) return toast('Biblioteca de planilha não carregou (sem internet?).', true);
+  if (semXlsx()) return;
   download(new Blob([toWorkbook(state)], { type: XLSX_MIME }), `horas_${todayIso()}.xlsx`);
 };
 let fileMode = 'usar';
 function openFile(mode) {
-  if (!window.XLSX) return toast('Biblioteca de planilha não carregou (sem internet?).', true);
+  if (semXlsx()) return;
   fileMode = mode; $('#fileIn').click();
 }
 $('#btnUseFile').onclick = () => openFile('usar');
@@ -82,23 +65,15 @@ $('#fileIn').onchange = async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
   try {
     const imp = fromWorkbook(await file.arrayBuffer());
+    const ign = imp.ignorados ? ` ${imp.ignorados} linha(s) sem data ou com horário inválido ficaram de fora.` : '';
     if (fileMode === 'juntar') {
-      const ids = new Set(state.entries.map(x => x.id)), novos = imp.entries.filter(x => !ids.has(x.id)).length;
-      state = merge(imp, state); // o que já está no sistema prevalece; mesmo ID não entra de novo
-      toast(`Planilhas juntadas: ${novos} novo(s), ${imp.entries.length - novos} repetido(s) ignorado(s).`);
+      const novos = juntarPlanilha(imp); // o que já está no sistema prevalece; mesmo ID não entra de novo
+      toast(`Planilhas juntadas: ${novos} novo(s), ${imp.entries.length - novos} repetido(s) ignorado(s).${ign}`, ign ? 'aviso' : undefined);
     } else {
       if (state.entries.length && !confirm(`Trocar os ${state.entries.length} lançamento(s) atuais pelos ${imp.entries.length} de "${file.name}"?\n\nPara somar as duas planilhas, use "Juntar planilhas".`)) return;
-      if (dir && state.entries.length) await backup(); // cópia de segurança antes de trocar
-      state = imp;
-      toast(`${file.name}: ${imp.entries.length} lançamento(s) carregado(s).`);
+      substituirTudo(imp);
+      toast(`${file.name}: ${imp.entries.length} lançamento(s) carregado(s).${ign}`, ign ? 'aviso' : undefined);
     }
     persist(); resetForm();
   } catch (err) { console.error(err); toast('Não consegui ler esse arquivo: ' + err.message, true); }
-};
-
-$('#btnConnect').onclick = async () => {
-  try {
-    const h = await window.showDirectoryPicker({ id: 'horasadv', mode: 'readwrite' });
-    if (await openDir(h, true)) { await saveHandle(h); toast(`Conectado: ${h.name}/${FILE}`); }
-  } catch (e) { if (e.name !== 'AbortError') toast('Não foi possível abrir a pasta: ' + e.message, true); }
 };
