@@ -25,7 +25,8 @@ const ESPERA_SYNC = 800;   // ms de espera depois de uma alteração
 const INTERVALO_SYNC = 60000;
 const SEM_CONEXAO = 'Sem conexão com o servidor. Confira a internet e tente de novo.';
 
-const estadoVazio = () => ({ entries: [], folgas: [], config: { minimo: 120, meta: 140, nome: '' } });
+// apagados: { id: carimbo } do que foi removido, para uma planilha antiga não trazer de volta sem querer
+const estadoVazio = () => ({ entries: [], folgas: [], config: { minimo: 120, meta: 140, nome: '' }, apagados: {} });
 const filaVazia = () => ({ entries: {}, folgas: {}, config: null });
 
 let state = estadoVazio();
@@ -51,7 +52,8 @@ function normalizar(s) {
   const entries = (Array.isArray(s.entries) ? s.entries : []).filter(e => e && e.id && e.data && !e.deleted).map(e => ({ ...semHoras(e), horas: horasDe(e) }));
   const folgas = (Array.isArray(s.folgas) ? s.folgas : []).filter(f => f && f.data && !f.deleted).map(f => ({ data: f.data, motivo: String(f.motivo ?? ''), updatedAt: f.updatedAt || 0 }));
   const c = s.config || {};
-  return { entries, folgas, config: { minimo: Number(c.minimo) || b.config.minimo, meta: Number(c.meta) || b.config.meta, nome: String(c.nome ?? ''), updatedAt: c.updatedAt || 0 } };
+  return { entries, folgas, config: { minimo: Number(c.minimo) || b.config.minimo, meta: Number(c.meta) || b.config.meta, nome: String(c.nome ?? ''), updatedAt: c.updatedAt || 0 },
+    apagados: s.apagados && typeof s.apagados === 'object' ? { ...s.apagados } : {} };
 }
 const pendentes = () => contarFila(fila);
 
@@ -63,16 +65,19 @@ function gravar() {
 function persist() { gravar(); render(); setStatus(); agendarSync(); }
 
 /* ---------- alterações (toda mudança de dado passa por aqui) ---------- */
-function salvarLancamento(e) {
-  const antes = state.entries.find(x => x.id === e.id);
-  const r = { ...semHoras(e), updatedAt: carimbo(antes && antes.updatedAt), deleted: false };
+// versao: carimbo que veio da planilha, mantido para a comparação com outras planilhas continuar valendo
+function salvarLancamento(e, versao = 0) {
+  const antes = state.entries.find(x => x.id === e.id), minimo = Math.max((antes && antes.updatedAt) || 0, state.apagados[e.id] || 0);
+  const r = { ...semHoras(e), updatedAt: versao > minimo && versao <= Date.now() ? versao : carimbo(minimo), deleted: false };
+  delete state.apagados[r.id];
   state.entries = state.entries.filter(x => x.id !== r.id).concat({ ...r, horas: horasDe(r) });
   if (modo === 'servidor') fila.entries[r.id] = r;
 }
 function removerLancamento(id) {
   const antes = state.entries.find(x => x.id === id); if (!antes) return;
-  state.entries = state.entries.filter(x => x.id !== id);
-  if (modo === 'servidor') fila.entries[id] = { ...semHoras(antes), updatedAt: carimbo(antes.updatedAt), deleted: true };
+  const t = carimbo(antes.updatedAt);
+  state.entries = state.entries.filter(x => x.id !== id); state.apagados[id] = t;
+  if (modo === 'servidor') fila.entries[id] = { ...semHoras(antes), updatedAt: t, deleted: true };
 }
 function salvarFolga(data, motivo) {
   const antes = state.folgas.find(x => x.data === data);
@@ -90,22 +95,11 @@ function salvarConfig(parte) {
   const c = state.config;
   if (modo === 'servidor') fila.config = { minimo: c.minimo, meta: c.meta, nome: c.nome || '', updatedAt: c.updatedAt };
 }
-// "Usar Arquivo": os atuais viram removidos e entram os da planilha
-function substituirTudo(imp) {
-  const ids = new Set(imp.entries.map(e => e.id)), datas = new Set(imp.folgas.map(f => f.data));
-  state.entries.filter(e => !ids.has(e.id)).forEach(e => removerLancamento(e.id));
-  state.folgas.filter(f => !datas.has(f.data)).forEach(f => removerFolga(f.data));
-  imp.entries.forEach(salvarLancamento);
-  imp.folgas.forEach(f => salvarFolga(f.data, f.motivo));
-  salvarConfig({ minimo: imp.config.minimo, meta: imp.config.meta });
-}
-// "Juntar planilhas": só o que ainda não existe entra (e só isso vai para a fila). Devolve quantos lançamentos entraram.
-function juntarPlanilha(imp) {
-  const ids = new Set(state.entries.map(e => e.id)), datas = new Set(state.folgas.map(f => f.data));
-  const novos = imp.entries.filter(e => !ids.has(e.id) && (ids.add(e.id), true));
-  novos.forEach(salvarLancamento);
-  imp.folgas.filter(f => !datas.has(f.data) && (datas.add(f.data), true)).forEach(f => salvarFolga(f.data, f.motivo));
-  return novos.length;
+// "Juntar planilhas": aplica o plano de planejarJuncao (core.js). Nunca remove nada.
+function aplicarJuncao(plano, trazerApagados) {
+  plano.novos.concat(plano.atualizados).forEach(e => salvarLancamento(e, e.versao));
+  if (trazerApagados) plano.apagados.forEach(e => salvarLancamento(e));
+  plano.folgas.forEach(f => salvarFolga(f.data, f.motivo));
 }
 
 /* ---------- servidor ---------- */
@@ -129,7 +123,7 @@ function carregarCache() {
   state = normalizar(lsGet(K.state, null));
   const f = lsGet(K.fila, null);
   fila = f && typeof f === 'object' ? { entries: f.entries || {}, folgas: f.folgas || {}, config: f.config || null } : filaVazia();
-  rev = Number(lsGet(K.rev, 0)) || 0;
+  rev = (lsGet(K.state, null) || {}).apagados ? Number(lsGet(K.rev, 0)) || 0 : 0; // cache anterior à lista de apagados: baixa tudo de novo
 }
 // estado da versão antiga (arquivo único): aproveitado uma única vez
 function estadoAntigo() {
@@ -151,7 +145,7 @@ function entrar(sess) {
   autenticado = true; erroSync = null;
   aplicarInstancia(sess.instancia);
   const antigo = estadoAntigo();
-  if (antigo) { juntarPlanilha(antigo); lsSet(K.migrado, true); }
+  if (antigo) { aplicarJuncao(planejarJuncao(state, antigo)); lsSet(K.migrado, true); }
   gravar(); abrirApp(); sync();
   return true;
 }

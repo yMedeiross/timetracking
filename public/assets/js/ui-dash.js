@@ -80,9 +80,9 @@ $('#wkPrev').onclick = () => { weekStart = addDays(weekStart, -7); renderCal(); 
 $('#wkNext').onclick = () => { weekStart = addDays(weekStart, 7); renderCal(); renderWeek(); };
 dMes.onchange = () => { const h = todayIso(); weekStart = segunda(h.startsWith(dMes.value) ? h : dMes.value + '-01'); renderDash(); };
 $('#btnFolga').onclick = () => {
-  const d = $('#folData').value; if (!d) { $('#folData').classList.add('invalid'); return; }
+  const d = $('#folData').value; if (!dataValida(d)) { $('#folData').classList.add('invalid'); return; }
   $('#folData').classList.remove('invalid');
-  salvarFolga(d, $('#folMotivo').value.trim());
+  salvarFolga(d, limparTexto($('#folMotivo').value, 200));
   $('#folMotivo').value = ''; dMes.value = d.slice(0, 7); persist(); toast('Folga adicionada — meta redistribuída');
 };
 $('#folgas').onclick = e => { const b = e.target.closest('[data-fol]'); if (!b) return; removerFolga(b.dataset.fol); persist(); };

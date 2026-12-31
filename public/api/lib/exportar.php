@@ -27,11 +27,12 @@ function exp_usuario(PDO $db, array $u): array
     $uid = $u['id'];
     $c = sync_config($db, $uid);
     $entries = [];
-    foreach (db_consulta($db, 'SELECT id, data, inicio, fim, processo, atividade, subiu FROM entries WHERE user_id = ? AND deleted = 0 ORDER BY data, inicio, id', [$uid]) as $l) {
+    foreach (db_consulta($db, 'SELECT id, data, inicio, fim, processo, atividade, subiu, updated_at FROM entries WHERE user_id = ? AND deleted = 0 ORDER BY data, inicio, id', [$uid]) as $l) {
         $entries[] = [
             'id' => (string) $l['id'], 'data' => (string) $l['data'], 'inicio' => (string) $l['inicio'], 'fim' => (string) $l['fim'],
             'horas' => exp_horas((string) $l['inicio'], (string) $l['fim']),
             'processo' => (string) $l['processo'], 'atividade' => (string) $l['atividade'], 'subiu' => (bool) $l['subiu'],
+            'updatedAt' => (int) $l['updated_at'],
         ];
     }
     $folgas = [];

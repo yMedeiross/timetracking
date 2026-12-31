@@ -4,76 +4,97 @@
 function normData(v) {
   if (v instanceof Date) return iso(v);
   const s = String(v ?? '').trim();
-  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) return `${m[3]}-${pad(m[2])}-${pad(m[1])}`;
-  m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0];
-  return '';
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/), d = '';
+  if (m) d = `${m[3]}-${pad(m[2])}-${pad(m[1])}`;
+  else { m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) d = m[0]; }
+  return dataValida(d) ? d : '';
 }
 function normHora(v) {
   if (v instanceof Date) return `${pad(v.getHours())}:${pad(v.getMinutes())}`;
   if (typeof v === 'number') return fromMin(Math.round(v * 1440));
-  const m = String(v ?? '').match(/(\d{1,2}):(\d{2})/); return m ? `${pad(m[1])}:${m[2]}` : '';
+  const m = String(v ?? '').match(/(\d{1,2}):(\d{2})/); return m && +m[1] < 24 && +m[2] < 60 ? `${pad(m[1])}:${m[2]}` : '';
 }
 
+const COLUNAS = ['Data', 'Início', 'Fim', 'Horas', 'Processo', 'Atividade', 'Subiu', 'ID', 'Versão'];
+// ID e Versão permitem juntar planilhas sem duplicar. Os textos vão como texto puro: a planilha nunca os lê como fórmula.
 function toWorkbook(s) {
   const wb = XLSX.utils.book_new();
   const rows = [...s.entries].sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio)).map(e => ({
-    'Data': br(e.data), 'Início': e.inicio, 'Fim': e.fim, 'Horas': +e.horas.toFixed(2), 'Processo': e.processo, 'Atividade': e.atividade, 'Subiu': e.subiu ? 'Sim' : 'Não', 'ID': e.id }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows, { header: ['Data', 'Início', 'Fim', 'Horas', 'Processo', 'Atividade', 'Subiu', 'ID'] }), 'Lancamentos');
+    'Data': br(e.data), 'Início': e.inicio, 'Fim': e.fim, 'Horas': +e.horas.toFixed(2), 'Processo': e.processo, 'Atividade': e.atividade, 'Subiu': e.subiu ? 'Sim' : 'Não', 'ID': e.id, 'Versão': e.updatedAt || '' }));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows, { header: COLUNAS }), 'Lancamentos');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(s.folgas.map(f => ({ 'Data': br(f.data), 'Motivo': f.motivo })), { header: ['Data', 'Motivo'] }), 'Folgas');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{ 'Minimo': s.config.minimo, 'Meta': s.config.meta }]), 'Config');
-  wb.Sheets.Lancamentos['!cols'] = [{ wch: 11 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 28 }, { wch: 60 }, { wch: 6 }, { wch: 38 }];
+  wb.Sheets.Lancamentos['!cols'] = [{ wch: 11 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 28 }, { wch: 60 }, { wch: 6 }, { wch: 38 }, { wch: 15 }];
   return XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
 }
-const horasMes = (v, padrao) => { const n = Number(v); return n >= 1 && n <= 744 ? n : padrao; }; // limite do servidor: 1 a 744
 // lê a planilha e já devolve só o que o servidor aceita (docs/api.md): id válido, fim depois do início, textos dentro do limite.
-// "ignorados" = linhas descartadas por estarem sem data ou com horário inválido
+// Aceita também planilha digitada à mão, sem ID, com os títulos em qualquer grafia ("inicio", "Início"…).
+// "ignorados" = linhas sem data válida ou com horário inválido
 function fromWorkbook(buf) {
+  const b = new Uint8Array(buf);
+  if (b[0] !== 0x50 || b[1] !== 0x4b) throw new Error('use uma planilha do Excel (.xlsx).');
   const wb = XLSX.read(buf, { type: 'array', cellDates: true });
-  const rows = n => wb.Sheets[n] ? XLSX.utils.sheet_to_json(wb.Sheets[n], { raw: true }) : [];
-  const vistos = new Set();
-  const todas = rows('Lancamentos').map(r => {
-    let id = String(r.ID ?? '').trim();
-    if (!idValido(id) || vistos.has(id)) id = uid();
-    vistos.add(id);
-    const e = { id, data: normData(r.Data), inicio: normHora(r['Início']), fim: normHora(r.Fim),
-      processo: String(r.Processo ?? '').trim().slice(0, 120) || '(sem processo)', atividade: String(r.Atividade ?? '').trim().slice(0, 300) || '(sem atividade)',
-      subiu: r.Subiu === true || /^s/i.test(String(r.Subiu ?? '')) };
+  const linhas = nome => XLSX.utils.sheet_to_json(wb.Sheets[nome], { raw: true }).map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [textoIgual(k), v])));
+  const aba = nome => wb.SheetNames.find(n => textoIgual(n) === nome);
+  const temColunas = nome => { const c = (XLSX.utils.sheet_to_json(wb.Sheets[nome], { header: 1 })[0] || []).map(textoIgual); return ['data', 'inicio', 'fim'].every(x => c.includes(x)); };
+  const lanc = [aba('lancamentos'), ...wb.SheetNames].find(n => n && temColunas(n));
+  if (!lanc) throw new Error('não encontrei as colunas Data, Início e Fim.');
+  const lidas = linhas(lanc), entries = [], vistos = new Set();
+  let ignorados = 0;
+  for (const r of lidas) {
+    const e = { id: String(r.id ?? '').trim(), data: normData(r.data), inicio: normHora(r.inicio), fim: normHora(r.fim),
+      processo: limparTexto(r.processo, 120) || '(sem processo)', atividade: limparTexto(r.atividade, 300) || '(sem atividade)',
+      subiu: r.subiu === true || /^s/i.test(String(r.subiu ?? '')), versao: Number(r.versao) > 0 ? Math.floor(Number(r.versao)) : 0 };
     e.horas = horasDe(e);
-    return e;
-  });
-  const entries = todas.filter(e => e.data && e.horas > 0);
-  const folgas = new Map(rows('Folgas').map(r => ({ data: normData(r.Data), motivo: String(r.Motivo ?? '').trim().slice(0, 200) })).filter(f => f.data).map(f => [f.data, f]));
-  const c = rows('Config')[0] || {};
-  return { entries, folgas: [...folgas.values()], config: { minimo: horasMes(c.Minimo, 120), meta: horasMes(c.Meta, 140) }, ignorados: todas.length - entries.length };
+    if (!e.data || !(e.horas > 0)) { ignorados++; continue; }
+    // sem ID, ou linha copiada com o ID de outra: o id sai do conteúdo
+    if (!idValido(e.id) || vistos.has(e.id)) { e.id = idDoConteudo(e); e.semId = true; e.versao = 0; }
+    vistos.add(e.id); entries.push(e);
+  }
+  const abaFolgas = aba('folgas');
+  const folgas = new Map((abaFolgas ? linhas(abaFolgas) : []).map(r => ({ data: normData(r.data), motivo: limparTexto(r.motivo, 200) })).filter(f => f.data).map(f => [f.data, f]));
+  return { entries, folgas: [...folgas.values()], ignorados };
 }
 
-/* ================= Salvar / Usar arquivo / Juntar ================= */
+/* ================= Salvar / Juntar ================= */
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const semXlsx = () => window.XLSX ? false : (toast('A biblioteca de planilha não carregou. Recarregue a página e tente de novo.', true), true);
-$('#btnSaveFile').onclick = () => {
-  if (semXlsx()) return;
-  download(new Blob([toWorkbook(state)], { type: XLSX_MIME }), `horas_${todayIso()}.xlsx`);
-};
-let fileMode = 'usar';
-function openFile(mode) {
-  if (semXlsx()) return;
-  fileMode = mode; $('#fileIn').click();
+function baixarPlanilha(dados, nome) {
+  if (!semXlsx()) download(new Blob([toWorkbook(dados)], { type: XLSX_MIME }), nome);
 }
-$('#btnUseFile').onclick = () => openFile('usar');
-$('#btnMergeFile').onclick = () => openFile('juntar');
+$('#btnSaveFile').onclick = () => baixarPlanilha(state, `horas_${todayIso()}.xlsx`);
+$('#btnMergeFile').onclick = () => { if (!semXlsx()) $('#fileIn').click(); };
+
+// resumo antes de gravar: a pessoa confere e confirma
+const juntarBox = $('#juntarBox'); let juncao = null;
 $('#fileIn').onchange = async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
   try {
-    const imp = fromWorkbook(await file.arrayBuffer());
-    const ign = imp.ignorados ? ` ${imp.ignorados} linha(s) sem data ou com horário inválido ficaram de fora.` : '';
-    if (fileMode === 'juntar') {
-      const novos = juntarPlanilha(imp); // o que já está no sistema prevalece; mesmo ID não entra de novo
-      toast(`Planilhas juntadas: ${novos} novo(s), ${imp.entries.length - novos} repetido(s) ignorado(s).${ign}`, ign ? 'aviso' : undefined);
-    } else {
-      if (state.entries.length && !confirm(`Trocar os ${state.entries.length} lançamento(s) atuais pelos ${imp.entries.length} de "${file.name}"?\n\nPara somar as duas planilhas, use "Juntar planilhas".`)) return;
-      substituirTudo(imp);
-      toast(`${file.name}: ${imp.entries.length} lançamento(s) carregado(s).${ign}`, ign ? 'aviso' : undefined);
-    }
-    persist(); resetForm();
+    const imp = fromWorkbook(await file.arrayBuffer()), p = planejarJuncao(state, imp);
+    juncao = { ...p, imp };
+    const linha = (n, um, varios) => n ? `<li><b>${n}</b> ${n === 1 ? um : varios}</li>` : '';
+    $('#juntarNome').textContent = file.name;
+    $('#juntarResumo').innerHTML = linha(p.novos.length, 'novo', 'novos') + linha(p.atualizados.length, 'atualizado (a planilha tem a versão mais nova)', 'atualizados (a planilha tem a versão mais nova)')
+      + linha(p.folgas.length, 'folga nova', 'folgas novas')
+      + linha(p.iguais, 'ignorado: já está no sistema', 'ignorados: já estão no sistema')
+      + linha(p.mantidos, 'ignorado: o sistema tem outra versão, que foi mantida', 'ignorados: o sistema tem outra versão, que foi mantida')
+      + linha(imp.ignorados, 'linha sem data ou com horário inválido, fora', 'linhas sem data ou com horário inválido, fora')
+      || '<li>A planilha não tem lançamentos.</li>';
+    $('#juntarApagadosBox').hidden = !p.apagados.length; $('#juntarApagados').checked = false;
+    $('#juntarApagadosTxt').textContent = p.apagados.length === 1 ? 'Trazer de volta 1 lançamento que foi removido no sistema' : `Trazer de volta ${p.apagados.length} lançamentos que foram removidos no sistema`;
+    botaoJuntar(); juntarBox.showModal();
   } catch (err) { console.error(err); toast('Não consegui ler esse arquivo: ' + err.message, true); }
+};
+const totalJuncao = () => juncao.novos.length + juncao.atualizados.length + juncao.folgas.length + ($('#juntarApagados').checked ? juncao.apagados.length : 0);
+function botaoJuntar() { $('#juntarOk').disabled = !totalJuncao(); $('#juntarOk').textContent = totalJuncao() ? 'Juntar' : 'Nada para juntar'; }
+$('#juntarApagados').onchange = botaoJuntar;
+$('#juntarCancelar').onclick = () => juntarBox.close();
+juntarBox.onclose = () => { juncao = null; };
+$('#juntarOk').onclick = () => {
+  if (!juncao) return;
+  // a sincronização pode ter mudado os dados com o resumo aberto: compara de novo
+  const n = totalJuncao();
+  aplicarJuncao(planejarJuncao(state, juncao.imp), $('#juntarApagados').checked);
+  juntarBox.close(); toast(`Planilha juntada: ${n} ${n === 1 ? 'registro gravado' : 'registros gravados'}.`);
+  persist(); resetForm();
 };

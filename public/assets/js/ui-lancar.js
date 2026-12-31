@@ -78,15 +78,15 @@ $('#btnCancel').onclick = resetForm;
 $('#form').onsubmit = ev => {
   ev.preventDefault();
   const bad = [];
-  if (!f.data.value) bad.push(f.data);
+  if (!dataValida(f.data.value)) bad.push(f.data);
   if (!f.ini.value) bad.push(f.ini);
   if (!f.fim.value || (f.ini.value && toMin(f.fim.value) <= toMin(f.ini.value))) bad.push(f.fim);
-  if (!f.proc.value.trim()) bad.push(f.proc);
-  if (!f.ativ.value.trim()) bad.push(f.ativ);
+  if (!limparTexto(f.proc.value)) bad.push(f.proc);
+  if (!limparTexto(f.ativ.value)) bad.push(f.ativ);
   Object.values(f).forEach(i => i.classList.toggle('invalid', bad.includes(i)));
   if (bad.length) { bad[0].focus(); toast(bad.includes(f.fim) && f.fim.value ? 'O fim precisa ser depois do início.' : 'Preencha os campos destacados.', true); return; }
   const e = { id: editing || uid(), data: f.data.value, inicio: f.ini.value, fim: f.fim.value,
-    processo: f.proc.value.trim(), atividade: f.ativ.value.trim(), subiu: !!state.entries.find(x => x.id === editing)?.subiu };
+    processo: limparTexto(f.proc.value, 120), atividade: limparTexto(f.ativ.value, 300), subiu: !!state.entries.find(x => x.id === editing)?.subiu };
   e.horas = horasDe(e);
   const clash = state.entries.find(x => x.id !== e.id && x.data === e.data && toMin(x.inicio) < toMin(e.fim) && toMin(e.inicio) < toMin(x.fim));
   if (clash && !confirm(`Esse horário se sobrepõe a "${clash.atividade}" (${clash.inicio}–${clash.fim}). Salvar mesmo assim?`)) return;

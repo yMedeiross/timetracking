@@ -86,6 +86,54 @@ function repetidos(entries) {
 }
 const vezesNoDia = (rep, e) => rep.get(e.data + '|' + chaveProc(e.processo)) || 0;
 
+/* ================= Juntar planilhas (parte pura) ================= */
+const dataValida = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return !!m && +m[1] >= 1900 && iso(new Date(+m[1], m[2] - 1, +m[3])) === s; };
+// o que o servidor aceita: sem caracteres de controle e dentro do limite (cortado por caractere, não no meio de um emoji)
+const limparTexto = (v, max) => [...String(v ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').trim()].slice(0, max).join('').trim();
+const textoIgual = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+// dois registros com esta mesma chave são o mesmo lançamento
+const chaveLanc = e => [e.data, e.inicio, e.fim, chaveProc(e.processo) || textoIgual(e.processo), textoIgual(e.atividade)].join('|');
+// id para linha sem ID: sai do conteúdo, então a mesma linha tem sempre o mesmo id, em qualquer aparelho
+function idDoConteudo(e) {
+  const h = semente => { // cyrb53
+    let a = 0xdeadbeef ^ semente, b = 0x41c6ce57 ^ semente;
+    for (const c of chaveLanc(e)) { const n = c.codePointAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(16).padStart(14, '0');
+  };
+  return `planilha-${h(1)}${h(2)}`;
+}
+const mesmoConteudo = (a, b) => ['data', 'inicio', 'fim', 'processo', 'atividade'].every(k => a[k] === b[k]) && !!a.subiu === !!b.subiu;
+/* Compara a planilha com o sistema, sem alterar nada. Cada linha cai em um grupo:
+   - novos: não existem no sistema;
+   - atualizados: mesmo ID, conteúdo diferente e a planilha não é mais antiga (coluna Versão);
+   - iguais: já estão no sistema;
+   - mantidos: mesmo ID, mas a do sistema é mais recente (ou a planilha não diz a versão): vale a do sistema;
+   - apagados: foram removidos no sistema; só voltam se a pessoa pedir. */
+function planejarJuncao(state, imp) {
+  const p = { novos: [], atualizados: [], iguais: 0, mantidos: 0, apagados: [], folgas: [] };
+  const porId = new Map(state.entries.map(e => [e.id, e])), apagados = state.apagados || {};
+  const naPlanilha = new Set(imp.entries.map(e => e.id));
+  const conteudos = new Set(state.entries.map(chaveLanc)); // tudo o que já existe ou vai entrar
+  const soNoSistema = new Set(state.entries.filter(e => !naPlanilha.has(e.id)).map(chaveLanc));
+  for (const e of imp.entries) {
+    const atual = porId.get(e.id), chave = chaveLanc(e);
+    if (atual) {
+      if (mesmoConteudo(atual, e)) p.iguais++;
+      else if (e.versao && e.versao >= (atual.updatedAt || 0)) p.atualizados.push(e);
+      else p.mantidos++;
+    } else if ((e.semId ? conteudos : soNoSistema).has(chave)) p.iguais++;
+    else {
+      conteudos.add(chave);
+      (Object.hasOwn(apagados, e.id) ? p.apagados : p.novos).push(e);
+    }
+  }
+  const datas = new Set(state.folgas.map(f => f.data));
+  p.folgas = imp.folgas.filter(f => !datas.has(f.data));
+  return p;
+}
+
 /* ================= Sincronização (parte pura) ================= */
 const horasDe = e => /^\d{1,2}:\d{2}$/.test(e.inicio || '') && /^\d{1,2}:\d{2}$/.test(e.fim || '') ? (toMin(e.fim) - toMin(e.inicio)) / 60 : 0;
 const idValido = id => /^[A-Za-z0-9-]{8,64}$/.test(String(id ?? ''));
@@ -109,11 +157,12 @@ function aplicarSync(state, fila, lote, resp) {
   lote.folgas.forEach(f => { if (ff[f.data] && ff[f.data].updatedAt === f.updatedAt) delete ff[f.data]; });
   if (lote.config && fc && fc.updatedAt === lote.config.updatedAt) fc = null;
 
-  const porId = new Map(state.entries.map(e => [e.id, e]));
+  const porId = new Map(state.entries.map(e => [e.id, e])), apagados = { ...state.apagados };
   (resp.entries || []).forEach(r => {
     if (!r || fe[r.id]) return;
     const atual = porId.get(r.id);
-    if (r.deleted) { if (atual) { porId.delete(r.id); mudou = true; } return; }
+    if (r.deleted) { apagados[r.id] = r.updatedAt || 0; if (atual) { porId.delete(r.id); mudou = true; } return; }
+    delete apagados[r.id];
     const novo = { ...semHoras(r), horas: horasDe(r) };
     if (!atual || JSON.stringify(semHoras(atual)) !== JSON.stringify(semHoras(novo))) mudou = true;
     porId.set(r.id, novo);
@@ -134,7 +183,7 @@ function aplicarSync(state, fila, lote, resp) {
     if (config.minimo !== state.config.minimo || config.meta !== state.config.meta || config.nome !== (state.config.nome || '')) mudou = true;
   }
   const rev = Number(resp.rev);
-  return { state: { entries: [...porId.values()], folgas: [...porData.values()], config }, fila: { entries: fe, folgas: ff, config: fc },
+  return { state: { entries: [...porId.values()], folgas: [...porData.values()], config, apagados }, fila: { entries: fe, folgas: ff, config: fc },
     rev: Number.isFinite(rev) ? rev : 0, mudou };
 }
 
@@ -162,4 +211,4 @@ function exemplos(hoje) {
 }
 
 if (typeof module === 'object' && module.exports) module.exports = { pad, iso, br, todayIso, toMin, fromMin, fmtH, pascoa, feriados, diasUteis, toDate, addDays, segunda, calcKpis, parseDur, csvTexto, semServidor,
-  chaveProc, repetidos, vezesNoDia, horasDe, idValido, semHoras, contarFila, montarLote, aplicarSync, exemplos };
+  dataValida, limparTexto, chaveLanc, idDoConteudo, planejarJuncao, chaveProc, repetidos, vezesNoDia, horasDe, idValido, semHoras, contarFila, montarLote, aplicarSync, exemplos };
