@@ -234,7 +234,7 @@ $('#seg').onclick = e => {
 
 // --- filtros da lista expandida: só mudam o que aparece, nunca os dados
 const q = { proc: $('#qProc'), de: $('#qDe'), ate: $('#qAte') };
-let exato = '', periodoAntes = null, saltouEm = 0, timerBusca = 0; // exato: chave do processo aberto pelo duplo clique
+let exato = '', periodoAntes = null, timerBusca = 0; // exato: chave do processo aberto pelo duplo clique
 const dataOu = el => dataValida(el.value) ? el.value : '';           // data pela metade ainda não filtra
 const filtros = () => ({ busca: q.proc.value, exato, de: dataOu(q.de), ate: dataOu(q.ate) });
 const temFiltro = () => { const x = filtros(); return !!(chaveProc(x.busca) || x.exato || x.de || x.ate); };
@@ -263,18 +263,33 @@ function verProcesso(id) {
   if (!e || vezesNoTotal(contagens().total, e) < 2 || exato === k) return;
   const antes = filtrando ? periodoAntes : listView;
   if (!pgLancar.classList.contains('expandida')) expandir(true);
-  zerarFiltros(); q.proc.value = e.processo; exato = k; periodoAntes = antes; filtrando = true; saltouEm = Date.now();
+  zerarFiltros(); q.proc.value = e.processo; exato = k; periodoAntes = antes; filtrando = true;
   trocarPeriodo('total'); renderLinhas(); window.scrollTo(0, 0); $('#btnLimpar').focus({ preventScroll: true });
 }
 const linhaRepetida = e => !e.target.closest('button, a, input') && e.target.closest('[data-rep]');
+// Num duplo clique a lista pode mudar entre o 1º e o 2º clique; o que vale é onde a sequência começou:
+// num botão, nunca vira filtro; e os cliques seguintes não agem em outro botão que tenha ido parar embaixo do mouse.
+const botaoDe = e => { const b = e.target.closest('button, a, input'); return b ? [b.dataset.act, b.dataset.id, b.dataset.proc, b.id].join('|') : ''; };
+let comecoEm = '';
+document.addEventListener('mousedown', e => { if (e.detail <= 1) comecoEm = botaoDe(e); }, true);
 $('#lista').addEventListener('mousedown', e => { if (e.detail > 1 && linhaRepetida(e)) e.preventDefault(); }); // duplo clique sem selecionar texto
-$('#lista').ondblclick = e => { const l = linhaRepetida(e); if (l) verProcesso(l.dataset.rep); };
+$('#lista').ondblclick = e => { const l = !comecoEm && linhaRepetida(e); if (l) verProcesso(l.dataset.rep); };
+// só o botão muda, na tabela e no cartão: redesenhar a linha tiraria o foco e o botão de baixo do mouse
+function alternarSubiu(en) {
+  const sim = !en.subiu; salvarLancamento({ ...en, subiu: sim }); gravar(); renderIdenticos(); setStatus(); agendarSync();
+  document.querySelectorAll(`#lista [data-act="subiu"][data-id="${CSS.escape(en.id)}"]`).forEach(b => {
+    b.classList.toggle('on', sim); b.setAttribute('aria-pressed', String(sim)); b.setAttribute('aria-label', `Subiu no sistema: ${sim ? 'sim' : 'não'}`);
+    if (b.title) b.title = sim ? 'Subiu' : 'Ainda não subiu';
+    const t = b.querySelector('span'); if (t) t.textContent = sim ? 'Subiu' : 'Não subiu';
+  });
+}
 
 $('#lista').onclick = e => {
+  if (e.detail > 1 && botaoDe(e) !== comecoEm) return;
   const p = e.target.closest('button[data-proc]'); if (p) { verProcesso(p.dataset.proc); return; }
-  const b = e.target.closest('button[data-act]'); if (!b || Date.now() - saltouEm < 400) return; // o 2º clique de um duplo clique no selo cai na lista nova
+  const b = e.target.closest('button[data-act]'); if (!b) return;
   const en = state.entries.find(x => x.id === b.dataset.id); if (!en) return;
-  if (b.dataset.act === 'subiu') { salvarLancamento({ ...en, subiu: !en.subiu }); persist(); return; }
+  if (b.dataset.act === 'subiu') { alternarSubiu(en); return; }
   if (b.dataset.act === 'del') {
     if (!confirm(`Remover "${en.atividade}" de ${br(en.data)} (${en.inicio}–${en.fim})?`)) return;
     removerLancamento(en.id); if (editing === en.id) resetForm(); persist(); toast('Removido');

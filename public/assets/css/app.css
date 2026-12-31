@@ -88,7 +88,8 @@ li.mes-cab { padding: 12px 2px 0; color: var(--gray); font-size: .84rem; }
 .dur { font: 700 .75rem/1 var(--font-sans); color: var(--orange); letter-spacing: 0; text-transform: none; margin-left: 6px; }
 .subiu { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--white); color: #b5b5b5; display: inline-grid; place-items: center; cursor: pointer; transition: background .2s, color .2s, border-color .2s, transform .2s var(--ease); }
 .subiu:hover { transform: scale(1.1); border-color: var(--success); }
-.subiu.on { background: var(--success); border-color: var(--success); color: var(--white); animation: popIn .25s var(--ease); }
+.subiu.on { background: var(--success); border-color: var(--success); color: var(--white); }
+.subiu.on svg { animation: popIn .25s var(--ease); } /* só o ícone se move: o botão fica parado sob o mouse */
 .subiu:focus-visible { outline: 3px solid rgba(46,158,107,.3); outline-offset: 2px; }
 td.sub { text-align: center; }
 .form-actions { display: flex; gap: 10px; margin-top: 6px; }
