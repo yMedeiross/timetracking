@@ -1,0 +1,39 @@
+# Dados dos usuários — nunca versionar (contêm nº de processo e atividades)
+*.xlsx
+*.xls
+*.csv
+backups/
+data/
+dados/
+
+# Credenciais e configuração local (FTP, banco, Drive)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+token*.json
+sftp.json
+.ftpconfig
+.vscode/sftp.json
+
+# Dependências e build
+node_modules/
+vendor/
+dist/
+.venv/
+__pycache__/
+*.pyc
+
+# Sistema e editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+~$*
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json
